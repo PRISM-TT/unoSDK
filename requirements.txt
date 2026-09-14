@@ -1,0 +1,5 @@
+# unoSDK Python starter: standard library only, no third-party dependencies.
+#
+# If your strategy needs packages, pin them here (or add a lockfile such as
+# uv.lock / requirements.lock) and extend the Dockerfile to install them at
+# build time. Evaluation runs with no network access.

@@ -1,0 +1,158 @@
+"""Compatibility checks for vendored protocol components.
+
+Compares the SDK's vendored protocol helpers and JSON Schemas against a
+separate UNO engine checkout (the authoritative wire contract). Skips when no
+checkout is available -- agent execution never needs the sibling repository.
+
+Checkout discovery: ``UNO_CHECKOUT`` env var, else a sibling ``../UNO``
+directory next to this repository.
+"""
+
+import importlib.util
+import json
+import os
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VENDOR_PROTOCOL = ROOT / "src" / "uno_agent" / "protocol.py"
+VENDOR_SCHEMAS = ROOT / "src" / "uno_agent" / "schemas"
+JS_PROTOCOL = ROOT / "templates" / "javascript" / "src" / "protocol.js"
+JS_SCHEMAS = ROOT / "templates" / "javascript" / "src" / "schemas"
+RECORDED = json.loads((ROOT / "src" / "uno_agent" / "VENDOR.json").read_text())
+
+
+def find_uno_checkout():
+    env = os.environ.get("UNO_CHECKOUT")
+    if env:
+        cand = Path(env)
+        if (cand / "src" / "triad_uno" / "protocol.py").exists():
+            return cand
+    sibling = ROOT.parent / "UNO"
+    if (sibling / "src" / "triad_uno" / "protocol.py").exists():
+        return sibling
+    return None
+
+
+def load_module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+UNO = find_uno_checkout()
+
+
+@unittest.skipIf(UNO is None, "no UNO checkout found (set UNO_CHECKOUT)")
+class CompatTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        uno_proto = UNO / "src" / "triad_uno" / "protocol.py"
+        cls.uno = load_module(uno_proto, "uno_protocol_reference")
+        cls.vendor = load_module(VENDOR_PROTOCOL, "uno_protocol_vendored")
+        cls.uno_schemas = UNO / "src" / "triad_uno" / "schemas"
+
+    def test_vendored_files_match_recorded_revision(self):
+        # The bytes we ship must equal the recorded UNO revision's bytes, so
+        # local uncommitted edits in the checkout can never silently count as
+        # "compatible".
+        import subprocess
+        sha = RECORDED["source_revision"]
+        pairs = [("src/triad_uno/protocol.py", VENDOR_PROTOCOL)]
+        pairs += [(f"src/triad_uno/schemas/{p.name}", p)
+                  for p in sorted(VENDOR_SCHEMAS.glob("*.json"))]
+        for repo_rel, local_path in pairs:
+            proc = subprocess.run(["git", "show", f"{sha}:{repo_rel}"], cwd=UNO,
+                                  capture_output=True)
+            self.assertEqual(proc.returncode, 0,
+                             f"recorded revision {sha} is missing {repo_rel}")
+            self.assertEqual(proc.stdout.decode("utf-8"), local_path.read_text(),
+                             f"vendored {local_path.name} differs from {sha}")
+
+    def test_protocol_constants_match(self):
+        for attr in ("PROTOCOL_VERSION", "MAX_PROTOCOL_LINE", "MAX_CHECKPOINT",
+                     "ORGANIZER_MSGS", "AGENT_MSGS"):
+            self.assertEqual(getattr(self.vendor, attr), getattr(self.uno, attr),
+                             f"vendored {attr} diverged from UNO")
+
+    def test_builders_match(self):
+        u, v = self.uno, self.vendor
+        self.assertEqual(
+            v.build_initialize("g", 2, "g-d0", 1000),
+            u.build_initialize("g", 2, "g-d0", 1000))
+        obs = {"seat": 0}
+        self.assertEqual(v.build_act("g", "g-d1", obs, {"n": 1}),
+                         u.build_act("g", "g-d1", obs, {"n": 1}))
+        outcome = {"placements": [0, 1, 2, 3]}
+        self.assertEqual(v.build_game_over("g", "g-d9", outcome, obs),
+                         u.build_game_over("g", "g-d9", outcome, obs))
+        self.assertEqual(v.build_ready("g-d0", None), u.build_ready("g-d0", None))
+        self.assertEqual(v.build_action("g-d1", "a0", None),
+                         u.build_action("g-d1", "a0", None))
+        self.assertEqual(v.build_done("g-d9"), u.build_done("g-d9"))
+
+    def test_validators_match(self):
+        u, v = self.uno, self.vendor
+        samples = [
+            {"type": "initialize", "protocol_version": "1.0", "request_id": "r",
+             "game_id": "g", "seat": 0, "ruleset": "x", "config": {}},
+            {"type": "act", "protocol_version": "1.0", "request_id": "r",
+             "game_id": "g", "observation": {}, "agent_state": None},
+            {"type": "act", "protocol_version": "9.9", "request_id": "r",
+             "game_id": "g"},
+            {"type": "bogus"},
+            "not-a-dict",
+        ]
+        for sample in samples:
+            self.assertEqual(v.validate_organizer_message(sample),
+                             u.validate_organizer_message(sample),
+                             f"organizer validation diverged on {sample!r}")
+        responses = [
+            ({"type": "action", "request_id": "r", "action_id": "a0"}, "action",
+             "r", {"a0"}),
+            ({"type": "action", "request_id": "stale", "action_id": "a0"}, "action",
+             "r", {"a0"}),
+            ({"type": "action", "request_id": "r", "action_id": "a9"}, "action",
+             "r", {"a0"}),
+            ({"type": "ready", "request_id": "r"}, "ready", "r", None),
+            ({"type": "done", "request_id": "r"}, "done", "r", None),
+        ]
+        for msg, mtype, rid, legal in responses:
+            self.assertEqual(v.validate_agent_response(msg, mtype, rid, legal),
+                             u.validate_agent_response(msg, mtype, rid, legal),
+                             f"agent validation diverged on {msg!r}")
+
+    def test_schemas_byte_identical(self):
+        for schema in sorted(p.name for p in self.uno_schemas.glob("*.json")):
+            vendored = (VENDOR_SCHEMAS / schema).read_text()
+            reference = (self.uno_schemas / schema).read_text()
+            self.assertEqual(vendored, reference, f"schema {schema} diverged")
+            js = (JS_SCHEMAS / schema).read_text()
+            self.assertEqual(js, reference, f"JS schema {schema} diverged")
+
+    def test_js_protocol_constants_and_errors_match(self):
+        src = JS_PROTOCOL.read_text()
+        self.assertIn(f'"{self.uno.PROTOCOL_VERSION}"', src.replace("'", '"'))
+        for const, value in (("MAX_PROTOCOL_LINE", self.uno.MAX_PROTOCOL_LINE),
+                             ("MAX_CHECKPOINT", self.uno.MAX_CHECKPOINT)):
+            match = re.search(rf"{const}\s*=\s*([\d\s*]+);", src)
+            self.assertIsNotNone(match, f"{const} missing from protocol.js")
+            self.assertEqual(eval(match.group(1)), value, const)  # noqa: S307
+        # The fixed organizer-validation error strings must stay identical so
+        # agents and runners agree on faults.
+        bad_messages = [
+            "message must be an object",
+            "unknown organizer message type",
+            "unsupported protocol version",
+            "invalid seat",
+            "act requires observation",
+            "game_over requires outcome",
+        ]
+        for text in bad_messages:
+            self.assertIn(text, src, f"protocol.js lost error string: {text}")
+
+
+if __name__ == "__main__":
+    unittest.main()
