@@ -9,8 +9,10 @@ alternative lives under `templates/typescript/`.
 - `src/uno_agent/` — protocol adapter + vendored wire contract (do not edit
   unless you are re-vendoring; see `src/uno_agent/VENDOR.json`)
 - `templates/typescript/` — full TS submission + swap instructions
+- `examples/` — reference agents (counter, heuristic, random, torch, node)
+  using the hook API; smoke-test any of them with `tools/check.py`
 - `docs/` — quickstart, JavaScript setup, protocol, rules/evaluation, local
-  testing, submission, troubleshooting
+  testing, training, submission, troubleshooting
 - `tools/check.py` — dependency-free protocol smoke check (both languages)
 - `tests/` — `python3 -m unittest discover -s tests`
 

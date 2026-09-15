@@ -14,6 +14,7 @@ REQUIRED = {
     "rules-evaluation.md": ["rules", "placement", "draw", "scoring",
                             "fallback"],
     "local-testing.md": ["checkout", "validate", "restart", "games"],
+    "training.md": ["simulator", "seed", "baseline", "self-play"],
     "submission.md": ["commit sha", "required files", "dependenc", "weights",
                       "provenance", "packag"],
     "troubleshooting.md": ["malformed", "timeout", "restart", "container"],
