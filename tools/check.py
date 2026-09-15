@@ -6,6 +6,13 @@ initialize -> act (TURN / AFTER_DRAW / CHOOSE_INITIAL_COLOR) -> game_over --
 plus a malformed-input line, a kill-and-respawn restart, and strict stdout
 discipline. Standard library only; works with plain ``python3``.
 
+The checks verify protocol-correctness for ANY valid strategy: replies must
+echo the request id, return an action_id from the current request's legal
+actions, and return a JSON checkpoint within the 1 MiB bound. They never
+require a specific card choice, a keep-vs-play decision, or an unchanged
+checkpoint -- a strategy that picks another legal card, keeps a drawn card,
+or updates its memory passes.
+
 Usage:
     python3 tools/check.py --agent python [--root DIR]
     python3 tools/check.py --agent ts [--root DIR]
@@ -136,6 +143,33 @@ def fixtures(game_id="smoke-1"):
 
 class CheckFailure(Exception):
     pass
+
+
+MAX_CHECKPOINT = 1024 * 1024  # 1 MiB serialized agent_state
+
+
+def assert_legal_reply(reply, request):
+    """Accept any protocol-correct answer to an act request.
+
+    The action_id must come from THIS request's legal actions (any of them:
+    another legal play, a keep, a colour choice are all fine), and the
+    checkpoint must be JSON within the size bound (any value, including an
+    updated memory -- echoing is not required).
+    """
+    legal_ids = {a["action_id"] for a in
+                 request["observation"]["legal_actions"]}
+    if reply.get("action_id") not in legal_ids:
+        raise CheckFailure(f"illegal action {reply.get('action_id')!r}; "
+                           f"legal: {sorted(legal_ids)}")
+    state = reply.get("agent_state")
+    if state is not None:
+        try:
+            size = len(json.dumps(state).encode("utf-8"))
+        except (TypeError, ValueError):
+            raise CheckFailure("checkpoint is not JSON-serializable")
+        if size > MAX_CHECKPOINT:
+            raise CheckFailure("checkpoint exceeds 1 MiB")
+    return reply["action_id"]
 
 
 class Session:
@@ -270,12 +304,11 @@ def check_agent(cmd, cwd, label):
         assert "agent_state" in reply, "ready must carry agent_state"
         return "ready echoes request id"
 
-    def t_turn_prefers_play():
+    def t_turn_answers_legally():
         held["s"].send(fx["turn"])
         reply = held["s"].expect("action", fx["turn"]["request_id"])
-        assert reply.get("action_id") == "a0", f"expected first play a0, got {reply}"
-        assert reply.get("agent_state") == {"n": 1}, "checkpoint must round-trip"
-        return "first play picked, checkpoint echoed"
+        aid = assert_legal_reply(reply, fx["turn"])
+        return f"legal action {aid} with valid checkpoint"
 
     def t_malformed_input_ignored():
         held["s"].send_raw("this is not json\n")
@@ -285,20 +318,20 @@ def check_agent(cmd, cwd, label):
         # The session must still be usable afterwards.
         held["s"].send(fx["turn_draw_only"])
         reply = held["s"].expect("action", fx["turn_draw_only"]["request_id"])
-        assert reply.get("action_id") == "a0", f"expected only fallback a0, got {reply}"
-        return "no stdout reply; stderr logged; session survived"
+        aid = assert_legal_reply(reply, fx["turn_draw_only"])
+        return f"no stdout reply; stderr logged; session survived ({aid})"
 
-    def t_after_draw_plays():
+    def t_after_draw_answers_legally():
         held["s"].send(fx["after_draw"])
         reply = held["s"].expect("action", fx["after_draw"]["request_id"])
-        assert reply.get("action_id") == "a1", f"expected play a1, got {reply}"
-        return "playable draw pressed"
+        aid = assert_legal_reply(reply, fx["after_draw"])
+        return f"AFTER_DRAW answered legally ({aid})"
 
     def t_choose_color():
         held["s"].send(fx["choose_color"])
         reply = held["s"].expect("action", fx["choose_color"]["request_id"])
-        assert reply.get("action_id") == "a0", f"expected a0, got {reply}"
-        return "initial colour answered"
+        aid = assert_legal_reply(reply, fx["choose_color"])
+        return f"initial colour answered legally ({aid})"
 
     def t_restart_from_checkpoint():
         held["s"].kill()
@@ -307,9 +340,8 @@ def check_agent(cmd, cwd, label):
         held["s"].expect("ready", fx["initialize"]["request_id"])
         held["s"].send(fx["restart_turn"])
         reply = held["s"].expect("action", fx["restart_turn"]["request_id"])
-        assert reply.get("action_id") == "a0", f"expected a0, got {reply}"
-        assert reply.get("agent_state") == {"n": 2}, "restart must use supplied checkpoint"
-        return "respawned agent answers from checkpoint alone"
+        aid = assert_legal_reply(reply, fx["restart_turn"])
+        return f"respawned agent answers from checkpoint alone ({aid})"
 
     def t_game_over():
         held["s"].send(fx["game_over"])
@@ -327,9 +359,9 @@ def check_agent(cmd, cwd, label):
 
     for name, func in [
         ("initialize", t_initialize),
-        ("turn-prefers-play", t_turn_prefers_play),
+        ("turn-answers-legally", t_turn_answers_legally),
         ("malformed-input", t_malformed_input_ignored),
-        ("after-draw", t_after_draw_plays),
+        ("after-draw", t_after_draw_answers_legally),
         ("choose-color", t_choose_color),
         ("restart", t_restart_from_checkpoint),
         ("game-over", t_game_over),
@@ -358,6 +390,10 @@ def agent_command(kind, root, agent_path=None):
         node = shutil.which("node")
         if node is None:
             raise CheckFailure("node not installed")
+        # Swapped layouts keep only src/agent.ts; otherwise use the template.
+        swapped = Path(root) / "src" / "agent.ts"
+        if swapped.exists():
+            return [node, str(swapped)]
         return [node, str(Path(root) / "templates" / "typescript" / "src" / "agent.ts")]
     raise CheckFailure(f"unknown agent kind {kind!r}")
 

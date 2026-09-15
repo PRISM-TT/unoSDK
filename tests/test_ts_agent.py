@@ -7,6 +7,7 @@ agent, not a dev tool): the starter needs Node >= 22.18 and erasable-syntax
 sources, which the probe below verifies directly.
 """
 
+import json
 import shutil
 import subprocess
 import sys
@@ -19,7 +20,11 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check  # noqa: E402
 
 NODE = shutil.which("node")
-TS_AGENT = ROOT / "templates" / "typescript" / "src" / "agent.ts"
+# After the documented switch the submission lives at src/agent.ts;
+# otherwise use the template copy. Either way the same file is tested.
+_TS_ROOT = ROOT / "src" / "agent.ts"
+_TS_TEMPLATE = ROOT / "templates" / "typescript" / "src" / "agent.ts"
+TS_AGENT = _TS_ROOT if _TS_ROOT.exists() else _TS_TEMPLATE
 
 STRIP_PROBE = "const x: number = 40 + 2;\nconsole.log(x);\n"
 
@@ -47,8 +52,7 @@ class TsAgentTest(unittest.TestCase):
         self.assertEqual(failures, [], f"smoke failures: {failures}")
         self.assertGreaterEqual(len(results), 8)
 
-    def test_starts_through_symlinked_path(self):
-        # argv[1] may contain symlinks (macOS /tmp -> /private/tmp) while
+    def test_starts_through_symlinked_path(self):        # argv[1] may contain symlinks (macOS /tmp -> /private/tmp) while
         # import.meta.url is resolved; startup must not silently skip.
         import json
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,6 +74,30 @@ class TsAgentTest(unittest.TestCase):
             reply = json.loads(out.strip().splitlines()[0])
             self.assertEqual(reply["type"], "ready")
             self.assertEqual(reply["request_id"], "r0")
+
+    def test_default_select_action_prefers_play(self):
+        # Call the default selectAction directly: first play wins, else the
+        # first legal action, checkpoint passed through untouched.
+        script = (
+            "const m = await import(process.argv[1]);\n"
+            "const out = [];\n"
+            "out.push(m.selectAction({legal_actions: ["
+            "{action_id: 'a0', type: 'draw'},"
+            "{action_id: 'a1', type: 'play'},"
+            "{action_id: 'a2', type: 'play'}]}, {n: 1}));\n"
+            "out.push(m.selectAction({legal_actions: "
+            "[{action_id: 'a0', type: 'draw'}]}, null));\n"
+            "console.log(JSON.stringify(out));\n"
+        )
+        proc = subprocess.run(
+            [NODE, "--input-type=module", "--eval", script, str(TS_AGENT)],
+            capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        first, second = json.loads(proc.stdout.strip())
+        self.assertEqual(first["action_id"], "a1")
+        self.assertEqual(first["agentState"], {"n": 1})
+        self.assertEqual(second["action_id"], "a0")
+        self.assertIsNone(second["agentState"])
 
 
 if __name__ == "__main__":

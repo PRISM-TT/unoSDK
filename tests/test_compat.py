@@ -16,11 +16,28 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VENDOR_PROTOCOL = ROOT / "src" / "uno_agent" / "protocol.py"
-VENDOR_SCHEMAS = ROOT / "src" / "uno_agent" / "schemas"
-TS_PROTOCOL = ROOT / "templates" / "typescript" / "src" / "protocol.ts"
-TS_SCHEMAS = ROOT / "templates" / "typescript" / "src" / "schemas"
-RECORDED = json.loads((ROOT / "src" / "uno_agent" / "VENDOR.json").read_text())
+
+# Layout detection: the documented TypeScript switch replaces src/agent.py
+# and src/uno_agent/ with src/agent.ts + src/protocol.ts. Python-vendor
+# checks run only when the Python starter is present; TypeScript checks run
+# against the swapped root when it exists, else the template.
+PY_DIR = ROOT / "src" / "uno_agent"
+HAS_PY = (PY_DIR / "protocol.py").exists()
+VENDOR_PROTOCOL = PY_DIR / "protocol.py"
+VENDOR_SCHEMAS = PY_DIR / "schemas"
+RECORDED = None
+if (PY_DIR / "VENDOR.json").exists():
+    RECORDED = json.loads((PY_DIR / "VENDOR.json").read_text())
+
+TS_ROOT = ROOT / "src"
+TS_TEMPLATE = ROOT / "templates" / "typescript" / "src"
+if (TS_ROOT / "protocol.ts").exists():
+    TS_PROTOCOL = TS_ROOT / "protocol.ts"
+    TS_SCHEMAS = TS_ROOT / "schemas"
+else:
+    TS_PROTOCOL = TS_TEMPLATE / "protocol.ts"
+    TS_SCHEMAS = TS_TEMPLATE / "schemas"
+HAS_TS = TS_PROTOCOL.exists()
 
 
 def find_uno_checkout():
@@ -51,9 +68,11 @@ class CompatTest(unittest.TestCase):
     def setUpClass(cls):
         uno_proto = UNO / "src" / "triad_uno" / "protocol.py"
         cls.uno = load_module(uno_proto, "uno_protocol_reference")
-        cls.vendor = load_module(VENDOR_PROTOCOL, "uno_protocol_vendored")
+        cls.vendor = (load_module(VENDOR_PROTOCOL, "uno_protocol_vendored")
+                      if HAS_PY else None)
         cls.uno_schemas = UNO / "src" / "triad_uno" / "schemas"
 
+    @unittest.skipUnless(HAS_PY, "Python starter not present (swapped layout?)")
     def test_vendored_files_match_recorded_revision(self):
         # The bytes we ship must equal the recorded UNO revision's bytes, so
         # local uncommitted edits in the checkout can never silently count as
@@ -71,12 +90,14 @@ class CompatTest(unittest.TestCase):
             self.assertEqual(proc.stdout.decode("utf-8"), local_path.read_text(),
                              f"vendored {local_path.name} differs from {sha}")
 
+    @unittest.skipUnless(HAS_PY, "Python starter not present (swapped layout?)")
     def test_protocol_constants_match(self):
         for attr in ("PROTOCOL_VERSION", "MAX_PROTOCOL_LINE", "MAX_CHECKPOINT",
                      "ORGANIZER_MSGS", "AGENT_MSGS"):
             self.assertEqual(getattr(self.vendor, attr), getattr(self.uno, attr),
                              f"vendored {attr} diverged from UNO")
 
+    @unittest.skipUnless(HAS_PY, "Python starter not present (swapped layout?)")
     def test_builders_match(self):
         u, v = self.uno, self.vendor
         self.assertEqual(
@@ -93,6 +114,7 @@ class CompatTest(unittest.TestCase):
                          u.build_action("g-d1", "a0", None))
         self.assertEqual(v.build_done("g-d9"), u.build_done("g-d9"))
 
+    @unittest.skipUnless(HAS_PY, "Python starter not present (swapped layout?)")
     def test_validators_match(self):
         u, v = self.uno, self.vendor
         samples = [
@@ -126,12 +148,15 @@ class CompatTest(unittest.TestCase):
 
     def test_schemas_byte_identical(self):
         for schema in sorted(p.name for p in self.uno_schemas.glob("*.json")):
-            vendored = (VENDOR_SCHEMAS / schema).read_text()
             reference = (self.uno_schemas / schema).read_text()
-            self.assertEqual(vendored, reference, f"schema {schema} diverged")
-            ts = (TS_SCHEMAS / schema).read_text()
-            self.assertEqual(ts, reference, f"TS schema {schema} diverged")
+            if HAS_PY:
+                vendored = (VENDOR_SCHEMAS / schema).read_text()
+                self.assertEqual(vendored, reference, f"schema {schema} diverged")
+            if HAS_TS:
+                ts = (TS_SCHEMAS / schema).read_text()
+                self.assertEqual(ts, reference, f"TS schema {schema} diverged")
 
+    @unittest.skipUnless(HAS_TS, "TypeScript starter not present")
     def test_ts_protocol_constants_and_errors_match(self):
         src = TS_PROTOCOL.read_text()
         self.assertIn(f'"{self.uno.PROTOCOL_VERSION}"', src.replace("'", '"'))
