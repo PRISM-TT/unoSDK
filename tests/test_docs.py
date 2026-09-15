@@ -8,7 +8,7 @@ DOCS = Path(__file__).resolve().parent.parent / "docs"
 REQUIRED = {
     "quickstart.md": ["fork", "run the default agent", "edit", "test", "build",
                       "commit"],
-    "javascript.md": ["replace", "root files", "selectAction", "check"],
+    "typescript.md": ["replace", "root files", "selectAction", "check", "erasable"],
     "protocol.md": ["observation", "history", "legal action", "lifecycle",
                     "checkpoint", "resource"],
     "rules-evaluation.md": ["rules", "placement", "draw", "scoring",

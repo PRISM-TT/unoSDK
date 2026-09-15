@@ -56,7 +56,7 @@ from your authenticated token, never from the archive.
 Fill in `provenance.md`: team, repo URL, commit SHA, language/framework,
 every third-party library, every pretrained non-language model, external
 data, and attribution for adapted code. The vendored protocol components
-(`src/uno_agent/*` or `src/protocol.js` + `src/schemas/*`) are pre-declared
+(`src/uno_agent/*` or `src/protocol.ts` + `src/schemas/*`) are pre-declared
 in the template -- keep that section and its `VENDOR.json` revision record.
 
 ## How organizers package your checkout

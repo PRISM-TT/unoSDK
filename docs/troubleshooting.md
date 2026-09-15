@@ -50,7 +50,7 @@ Symptoms: image builds locally but validation reports build/startup errors,
 or the agent exits immediately in the image.
 
 - Reproduce the exact entrypoint: `docker run -i --rm <img> python
-  src/agent.py` (or `node src/agent.js`) fed one `initialize` line must print
+  src/agent.py` (or `node src/agent.ts`) fed one `initialize` line must print
   one `ready` line.
 - Do not bake in host paths, `..` segments, or shell wrappers: the manifest
   entrypoint is an argv array resolved inside the image.

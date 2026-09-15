@@ -8,7 +8,7 @@ discipline. Standard library only; works with plain ``python3``.
 
 Usage:
     python3 tools/check.py --agent python [--root DIR]
-    python3 tools/check.py --agent js [--root DIR]
+    python3 tools/check.py --agent ts [--root DIR]
 
 Exit code is 0 when every check passes, 1 otherwise.
 """
@@ -346,7 +346,7 @@ def agent_command(kind, root, agent_path=None):
         path = Path(agent_path)
         if not path.is_absolute():
             path = Path(root) / path
-        if kind == "js":
+        if kind == "ts":
             node = shutil.which("node")
             if node is None:
                 raise CheckFailure("node not installed")
@@ -354,17 +354,17 @@ def agent_command(kind, root, agent_path=None):
         return [sys.executable, str(path)]
     if kind == "python":
         return [sys.executable, str(Path(root) / "src" / "agent.py")]
-    if kind == "js":
+    if kind == "ts":
         node = shutil.which("node")
         if node is None:
             raise CheckFailure("node not installed")
-        return [node, str(Path(root) / "templates" / "javascript" / "src" / "agent.js")]
+        return [node, str(Path(root) / "templates" / "typescript" / "src" / "agent.ts")]
     raise CheckFailure(f"unknown agent kind {kind!r}")
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="unoSDK protocol smoke check")
-    ap.add_argument("--agent", choices=["python", "js"], default="python")
+    ap.add_argument("--agent", choices=["python", "ts"], default="python")
     ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
     ap.add_argument("--cwd", default=None)
     ap.add_argument("--agent-path", default=None,

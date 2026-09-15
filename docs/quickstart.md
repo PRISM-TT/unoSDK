@@ -2,8 +2,8 @@
 
 You submit an **executable agent**, not a weights file. It speaks
 newline-JSON over stdin/stdout (see `protocol.md`), loads in ≤ 60 s, and
-answers each decision in ≤ 5 s. Python is the default path; JavaScript is
-covered in `javascript.md`.
+answers each decision in ≤ 5 s. Python is the default path; TypeScript is
+covered in `typescript.md`.
 
 ## 1. Fork and run the default agent
 

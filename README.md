@@ -1,14 +1,14 @@
 # unoSDK — participant starter for Triad UNO v1
 
 Fork this repository and edit it directly. The repo root is a ready-to-run
-**Python** submission (standard library only); a complete **JavaScript**
-alternative lives under `templates/javascript/`.
+**Python** submission (standard library only); a complete **TypeScript**
+alternative lives under `templates/typescript/`.
 
 - `src/agent.py` — entrypoint (`python src/agent.py`)
 - `src/strategy.py` — **`select_action(observation, agent_state)`: edit this**
 - `src/uno_agent/` — protocol adapter + vendored wire contract (do not edit
   unless you are re-vendoring; see `src/uno_agent/VENDOR.json`)
-- `templates/javascript/` — full JS submission + swap instructions
+- `templates/typescript/` — full TS submission + swap instructions
 - `docs/` — quickstart, JavaScript setup, protocol, rules/evaluation, local
   testing, submission, troubleshooting
 - `tools/check.py` — dependency-free protocol smoke check (both languages)

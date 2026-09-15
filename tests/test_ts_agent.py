@@ -1,0 +1,76 @@
+"""Protocol lifecycle tests for the TypeScript starter.
+
+Runs the same scripted lifecycle as the Python starter against
+``templates/typescript/src/agent.ts``. Skips cleanly when Node is absent or
+too old to strip types (the TS runtime itself is required to execute the
+agent, not a dev tool): the starter needs Node >= 22.18 and erasable-syntax
+sources, which the probe below verifies directly.
+"""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import check  # noqa: E402
+
+NODE = shutil.which("node")
+TS_AGENT = ROOT / "templates" / "typescript" / "src" / "agent.ts"
+
+STRIP_PROBE = "const x: number = 40 + 2;\nconsole.log(x);\n"
+
+
+def node_strips_types() -> bool:
+    if NODE is None:
+        return False
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".ts", delete=False) as tmp:
+            tmp.write(STRIP_PROBE)
+            probe = tmp.name
+        proc = subprocess.run([NODE, probe], capture_output=True, text=True,
+                              timeout=30)
+        return proc.returncode == 0 and proc.stdout.strip() == "42"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+@unittest.skipIf(not node_strips_types(),
+                 "node missing or too old for type stripping (>= 22.18 required)")
+class TsAgentTest(unittest.TestCase):
+    def test_full_protocol_lifecycle(self):
+        results = check.check_agent([NODE, str(TS_AGENT)], str(ROOT), "ts")
+        failures = [f"{name}: {detail}" for name, ok, detail in results if not ok]
+        self.assertEqual(failures, [], f"smoke failures: {failures}")
+        self.assertGreaterEqual(len(results), 8)
+
+    def test_starts_through_symlinked_path(self):
+        # argv[1] may contain symlinks (macOS /tmp -> /private/tmp) while
+        # import.meta.url is resolved; startup must not silently skip.
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            link = Path(tmp) / "agent-link.ts"
+            link.symlink_to(TS_AGENT)
+            (Path(tmp) / "package.json").write_text('{"type": "module"}')
+            proc = subprocess.Popen(
+                [NODE, str(link)], stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                out, _ = proc.communicate(
+                    input='{"type":"initialize","protocol_version":"1.0",'
+                          '"request_id":"r0","game_id":"g","seat":0,'
+                          '"ruleset":"triad-uno-v1","config":{"max_turns":1000}}\n',
+                    timeout=30)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+            reply = json.loads(out.strip().splitlines()[0])
+            self.assertEqual(reply["type"], "ready")
+            self.assertEqual(reply["request_id"], "r0")
+
+
+if __name__ == "__main__":
+    unittest.main()

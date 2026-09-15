@@ -1,8 +1,8 @@
 {
   "game": "triad-uno-v1",
   "protocol_version": "1.0",
-  "entrypoint": ["node", "src/agent.js"],
+  "entrypoint": ["node", "src/agent.ts"],
   "execution": "cpu",
-  "language": "javascript",
+  "language": "typescript",
   "models": []
 }

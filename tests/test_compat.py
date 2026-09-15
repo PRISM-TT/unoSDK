@@ -18,8 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VENDOR_PROTOCOL = ROOT / "src" / "uno_agent" / "protocol.py"
 VENDOR_SCHEMAS = ROOT / "src" / "uno_agent" / "schemas"
-JS_PROTOCOL = ROOT / "templates" / "javascript" / "src" / "protocol.js"
-JS_SCHEMAS = ROOT / "templates" / "javascript" / "src" / "schemas"
+TS_PROTOCOL = ROOT / "templates" / "typescript" / "src" / "protocol.ts"
+TS_SCHEMAS = ROOT / "templates" / "typescript" / "src" / "schemas"
 RECORDED = json.loads((ROOT / "src" / "uno_agent" / "VENDOR.json").read_text())
 
 
@@ -129,16 +129,16 @@ class CompatTest(unittest.TestCase):
             vendored = (VENDOR_SCHEMAS / schema).read_text()
             reference = (self.uno_schemas / schema).read_text()
             self.assertEqual(vendored, reference, f"schema {schema} diverged")
-            js = (JS_SCHEMAS / schema).read_text()
-            self.assertEqual(js, reference, f"JS schema {schema} diverged")
+            ts = (TS_SCHEMAS / schema).read_text()
+            self.assertEqual(ts, reference, f"TS schema {schema} diverged")
 
-    def test_js_protocol_constants_and_errors_match(self):
-        src = JS_PROTOCOL.read_text()
+    def test_ts_protocol_constants_and_errors_match(self):
+        src = TS_PROTOCOL.read_text()
         self.assertIn(f'"{self.uno.PROTOCOL_VERSION}"', src.replace("'", '"'))
         for const, value in (("MAX_PROTOCOL_LINE", self.uno.MAX_PROTOCOL_LINE),
                              ("MAX_CHECKPOINT", self.uno.MAX_CHECKPOINT)):
             match = re.search(rf"{const}\s*=\s*([\d\s*]+);", src)
-            self.assertIsNotNone(match, f"{const} missing from protocol.js")
+            self.assertIsNotNone(match, f"{const} missing from protocol.ts")
             self.assertEqual(eval(match.group(1)), value, const)  # noqa: S307
         # The fixed organizer-validation error strings must stay identical so
         # agents and runners agree on faults.
@@ -151,7 +151,7 @@ class CompatTest(unittest.TestCase):
             "game_over requires outcome",
         ]
         for text in bad_messages:
-            self.assertIn(text, src, f"protocol.js lost error string: {text}")
+            self.assertIn(text, src, f"protocol.ts lost error string: {text}")
 
 
 if __name__ == "__main__":

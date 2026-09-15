@@ -24,8 +24,8 @@ From the UNO checkout, point at your agent command:
 # Python starter (from your submission repo root):
 triad-uno validate-agent --cmd "python $PWD/src/agent.py" --games 3 --restart-test
 
-# JavaScript starter after the root swap (see javascript.md):
-triad-uno validate-agent --cmd "node $PWD/src/agent.js" --games 3 --restart-test
+# TypeScript starter after the root swap (see typescript.md):
+triad-uno validate-agent --cmd "node $PWD/src/agent.ts" --games 3 --restart-test
 ```
 
 This checks the handshake, every response (request-id echo, legal action,
@@ -55,9 +55,9 @@ Restarts are part of the contract, not an edge case. Beyond
 # all four seats as your agent, one game:
 triad-uno match --cmd "python $PWD/src/agent.py" --seats 0,1,2,3 --games 2
 
-# mixed Python + JavaScript match (start from the JS-swapped root for seats 1,3):
+# mixed Python + TypeScript match (start from the TS-swapped root for seats 1,3):
 triad-uno match --cmd "python $PWD/src/agent.py" --seats 0,2 --games 2
-triad-uno match --cmd "node $PWD/src/agent.js" --seats 1,3 --games 2
+triad-uno match --cmd "node $PWD/src/agent.ts" --seats 1,3 --games 2
 ```
 
 Every seat, every game: require zero unexpected faults and zero fallbacks.
