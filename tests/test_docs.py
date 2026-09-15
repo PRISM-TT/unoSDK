@@ -21,7 +21,10 @@ REQUIRED = {
 
 
 class DocsTest(unittest.TestCase):
-    def test_all_guides_present_with_sections(self):
+    """Required guides exist with their sections."""
+
+    def test_all_guides_present_with_sections(self) -> None:
+        """Every required guide contains its expected sections."""
         for doc, keywords in REQUIRED.items():
             text = (DOCS / doc).read_text().lower()
             for keyword in keywords:

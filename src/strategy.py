@@ -23,8 +23,11 @@ Rules of the road: stdout is protocol-only (log to stderr), answer every
 persist past the current request.
 """
 
+from typing import Any
 
-def select_action(observation, agent_state):
+
+def select_action(observation: dict[str, Any],
+                  agent_state: Any) -> tuple[str, Any]:
     """Choose a playable action when one exists, else the first legal action."""
     legal = observation["legal_actions"]
     for action in legal:

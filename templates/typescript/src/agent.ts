@@ -71,7 +71,7 @@ function log(...parts: unknown[]): void {
   process.stderr.write(parts.map((p) => String(p)).join(" ") + "\n");
 }
 
-function send(obj: { request_id: string; [key: string]: unknown }): void {
+function send(obj: object): void {
   const line = JSON.stringify(obj);
   if (Buffer.byteLength(line, "utf8") > MAX_PROTOCOL_LINE) {
     throw new Error("protocol message exceeds 4 MiB line limit");

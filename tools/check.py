@@ -23,22 +23,29 @@ Exit code is 0 when every check passes, 1 otherwise.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import queue
 import shutil
 import subprocess
 import sys
 import threading
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any, cast
 
 PROTOCOL_VERSION = "1.0"
+
+JsonDict = dict[str, Any]
+CheckResult = tuple[str, bool, str]
 
 
 # ---------------------------------------------------------------------------
 # fixtures: scripted organizer messages
 # ---------------------------------------------------------------------------
 
-def _hand(refs_kinds):
+def _hand(refs_kinds: list[tuple[str | None, str, int | None]]) -> list[JsonDict]:
+    """Build a fixture hand from (color, kind, value) triples."""
     out = []
     for i, (color, kind, value) in enumerate(refs_kinds):
         out.append({"card_ref": f"h{i}", "color": color, "kind": kind,
@@ -46,8 +53,10 @@ def _hand(refs_kinds):
     return out
 
 
-def _observation(phase, legal, seat=0, agent_extra=None):
-    obs = {
+def _observation(phase: str, legal: list[JsonDict], seat: int = 0,
+                 agent_extra: JsonDict | None = None) -> JsonDict:
+    """Build a fixture observation for the given phase."""
+    obs: JsonDict = {
         "seat": seat,
         "phase": phase,
         "turn_number": 7,
@@ -73,14 +82,20 @@ def _observation(phase, legal, seat=0, agent_extra=None):
     return obs
 
 
-def fixtures(game_id="smoke-1"):
-    turn_legal = [
+def fixtures(game_id: str = "smoke-1") -> dict[str, JsonDict]:
+    """Return scripted organizer messages for the smoke lifecycle."""
+    turn_legal: list[JsonDict] = [
         {"action_id": "a0", "type": "play", "card_ref": "h0",
          "card": {"color": "red", "kind": "number", "value": 3}},
         {"action_id": "a1", "type": "play", "card_ref": "h2",
          "card": {"color": None, "kind": "wild", "value": None},
          "color": "blue"},
         {"action_id": "a2", "type": "draw"},
+    ]
+    draw_legal: list[JsonDict] = [{"action_id": "a0", "type": "draw"}]
+    color_legal: list[JsonDict] = [
+        {"action_id": "a0", "type": "choose_color", "color": "red"},
+        {"action_id": "a1", "type": "choose_color", "color": "blue"},
     ]
     return {
         "initialize": {
@@ -97,8 +112,7 @@ def fixtures(game_id="smoke-1"):
         "turn_draw_only": {
             "type": "act", "protocol_version": PROTOCOL_VERSION,
             "request_id": f"{game_id}-d2", "game_id": game_id,
-            "observation": _observation("TURN", [{"action_id": "a0",
-                                                 "type": "draw"}]),
+            "observation": _observation("TURN", draw_legal),
             "agent_state": None,
         },
         "after_draw": {
@@ -116,9 +130,7 @@ def fixtures(game_id="smoke-1"):
             "type": "act", "protocol_version": PROTOCOL_VERSION,
             "request_id": f"{game_id}-d4", "game_id": game_id,
             "observation": _observation(
-                "CHOOSE_INITIAL_COLOR",
-                [{"action_id": "a0", "type": "choose_color", "color": "red"},
-                 {"action_id": "a1", "type": "choose_color", "color": "blue"}]),
+                "CHOOSE_INITIAL_COLOR", color_legal),
             "agent_state": None,
         },
         "restart_turn": {
@@ -142,13 +154,18 @@ def fixtures(game_id="smoke-1"):
 # ---------------------------------------------------------------------------
 
 class CheckFailure(Exception):
-    pass
+    """Smoke-check failure carrying a human-readable reason."""
 
 
 MAX_CHECKPOINT = 1024 * 1024  # 1 MiB serialized agent_state
 
+# Realistic harness faults: reported as a failed check instead of aborting
+# the remaining checks. Anything else propagates (a bug we want to see).
+HARNESS_ERRORS = (AssertionError, OSError, ValueError, TypeError, KeyError,
+                  IndexError)
 
-def assert_legal_reply(reply, request):
+
+def assert_legal_reply(reply: JsonDict, request: JsonDict) -> str:
     """Accept any protocol-correct answer to an act request.
 
     The action_id must come from THIS request's legal actions (any of them:
@@ -165,76 +182,97 @@ def assert_legal_reply(reply, request):
     if state is not None:
         try:
             size = len(json.dumps(state).encode("utf-8"))
-        except (TypeError, ValueError):
-            raise CheckFailure("checkpoint is not JSON-serializable")
+        except (TypeError, ValueError) as exc:
+            raise CheckFailure(
+                "checkpoint is not JSON-serializable") from exc
         if size > MAX_CHECKPOINT:
             raise CheckFailure("checkpoint exceeds 1 MiB")
-    return reply["action_id"]
+    return cast(str, reply["action_id"])
 
 
 class Session:
     """One agent process plus a background stdout reader."""
 
-    def __init__(self, cmd, cwd):
-        self.cmd = cmd
-        self.proc = subprocess.Popen(
-            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, bufsize=1, cwd=cwd)
-        self._queue: queue.Queue = queue.Queue()
+    def __init__(self, proc: subprocess.Popen[str]) -> None:
+        """Wrap a started agent process and its background readers."""
+        self.proc = proc
+        self._queue: queue.Queue[str | None] = queue.Queue()
         self._stderr = bytearray()
         self.stdout_lines: list[str] = []
+        self._reader: threading.Thread | None = None
+        self._drainer: threading.Thread | None = None
+
+    def start(self) -> None:
+        """Start the stdout/stderr reader threads."""
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._drainer = threading.Thread(target=self._drain_stderr, daemon=True)
         self._reader.start()
         self._drainer.start()
 
-    def _read_loop(self):
+    def _read_loop(self) -> None:
+        """Forward agent stdout lines into the reply queue."""
+        stdout = self.proc.stdout
+        if stdout is None:
+            self._queue.put(None)
+            return
         try:
-            try:
-                for raw in self.proc.stdout:
-                    self.stdout_lines.append(raw)
-                    self._queue.put(raw)
-            except (OSError, ValueError):
-                pass  # pipes closed by kill(); remaining lines already queued
+            for raw in stdout:
+                self.stdout_lines.append(raw)
+                self._queue.put(raw)
+        except (OSError, ValueError):
+            pass  # pipes closed by kill(); remaining lines already queued
         finally:
             self._queue.put(None)
 
-    def _drain_stderr(self):
+    def _drain_stderr(self) -> None:
+        """Drain agent stderr into the retained buffer."""
         # Line iteration (not read(N)): each flushed log line must land in the
         # buffer promptly, while the process is still alive.
+        stderr = self.proc.stderr
+        if stderr is None:
+            return
         try:
-            for chunk in self.proc.stderr:
+            for chunk in stderr:
                 self._stderr.extend(chunk.encode("utf-8", "replace"))
         except (OSError, ValueError):
             pass
 
     @property
-    def stderr_text(self):
+    def stderr_text(self) -> str:
+        """Return buffered agent stderr as text."""
         return bytes(self._stderr).decode("utf-8", "replace")
 
-    def send(self, msg):
+    def send(self, msg: JsonDict) -> None:
+        """Send one JSON message to the agent."""
         assert self.proc.stdin is not None
         self.proc.stdin.write(json.dumps(msg) + "\n")
         self.proc.stdin.flush()
 
-    def send_raw(self, text):
+    def send_raw(self, text: str) -> None:
+        """Send raw text to the agent (for malformed-input checks)."""
         assert self.proc.stdin is not None
         self.proc.stdin.write(text)
         self.proc.stdin.flush()
 
-    def recv(self, timeout=10.0):
+    def recv(self, timeout: float = 10.0) -> JsonDict:
+        """Receive one protocol JSON reply from the agent."""
         try:
             raw = self._queue.get(timeout=timeout)
-        except queue.Empty:
-            raise CheckFailure("timed out waiting for agent reply")
+        except queue.Empty as exc:
+            raise CheckFailure("timed out waiting for agent reply") from exc
         if raw is None:
             raise CheckFailure("agent closed stdout without replying")
         try:
-            return json.loads(raw)
-        except json.JSONDecodeError:
-            raise CheckFailure(f"stdout is not protocol JSON: {raw.strip()[:120]}")
+            msg = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise CheckFailure(
+                f"stdout is not protocol JSON: {raw.strip()[:120]}") from exc
+        if not isinstance(msg, dict):
+            raise CheckFailure(f"stdout is not a protocol object: {msg!r}")
+        return msg
 
-    def expect(self, mtype, request_id, timeout=10.0):
+    def expect(self, mtype: str, request_id: str, timeout: float = 10.0) -> JsonDict:
+        """Receive a reply and check its type and request id."""
         msg = self.recv(timeout)
         if msg.get("type") != mtype:
             raise CheckFailure(f"expected {mtype}, got {msg}")
@@ -242,14 +280,16 @@ class Session:
             raise CheckFailure(f"request id not echoed: {msg}")
         return msg
 
-    def expect_no_reply(self, timeout=1.0):
+    def expect_no_reply(self, timeout: float = 1.0) -> None:
+        """Assert the agent stays silent (e.g. after malformed input)."""
         try:
             raw = self._queue.get(timeout=timeout)
         except queue.Empty:
             return
         raise CheckFailure(f"agent replied to malformed input: {raw!r}"[:200])
 
-    def kill(self):
+    def kill(self) -> None:
+        """Close agent pipes and terminate the process."""
         for stream in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
             try:
                 if stream is not None:
@@ -263,117 +303,172 @@ class Session:
         except subprocess.TimeoutExpired:
             pass
 
-    def wait_exit(self, timeout=10.0):
+    def wait_exit(self, timeout: float = 10.0) -> int:
+        """Wait for the agent process to exit."""
         try:
             return self.proc.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            raise CheckFailure("agent did not exit after game_over")
+        except subprocess.TimeoutExpired as exc:
+            raise CheckFailure("agent did not exit after game_over") from exc
+
+
+@contextlib.contextmanager
+def open_session(cmd: list[str], cwd: str | None) -> Iterator[Session]:
+    """Start an agent process and yield a live Session; kill it on exit."""
+    proc = subprocess.Popen(
+        cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, bufsize=1, cwd=cwd)
+    session = Session(proc)
+    session.start()
+    try:
+        yield session
+    finally:
+        session.kill()
 
 
 # ---------------------------------------------------------------------------
 # the smoke lifecycle
 # ---------------------------------------------------------------------------
 
-def check_agent(cmd, cwd, label):
-    """Run every check; return a list of (name, ok, detail)."""
-    results: list[tuple[str, bool, str]] = []
+class SmokeCheck:
+    """Drive one agent through every scripted protocol lifecycle check."""
 
-    def record(name, func):
-        try:
-            detail = func() or ""
-            results.append((name, True, detail))
-        except CheckFailure as exc:
-            results.append((name, False, str(exc)))
-        except Exception as exc:  # noqa: BLE001 - report harness errors too
-            results.append((name, False, f"harness error: {exc}"))
+    def __init__(self, cmd: list[str], cwd: str | None, label: str) -> None:
+        """Prepare the fixtures and session bookkeeping for one agent."""
+        self.cmd = cmd
+        self.cwd = cwd
+        self.label = label
+        self.fx = fixtures()
+        self.held: dict[str, Session] = {}
+        self.sessions: list[Session] = []
+        self._stack = contextlib.ExitStack()
 
-    fx = fixtures()
-    held: dict = {}
-    sessions: list[Session] = []
+    @property
+    def session(self) -> Session:
+        """The currently active agent session."""
+        return self.held["s"]
 
-    def spawn():
-        session = Session(cmd, cwd)
-        sessions.append(session)
-        held["s"] = session
+    def spawn(self) -> Session:
+        """Start a fresh agent session and remember it."""
+        session = self._stack.enter_context(open_session(self.cmd, self.cwd))
+        self.sessions.append(session)
+        self.held["s"] = session
         return session
 
-    def t_initialize():
-        spawn()
-        held["s"].send(fx["initialize"])
-        reply = held["s"].expect("ready", fx["initialize"]["request_id"])
+    def check_initialize(self) -> str:
+        """Verify the initialize -> ready handshake."""
+        self.spawn()
+        self.session.send(self.fx["initialize"])
+        reply = self.session.expect("ready", self.fx["initialize"]["request_id"])
         assert "agent_state" in reply, "ready must carry agent_state"
-        return "ready echoes request id"
+        return f"ready echoes request id ({self.label})"
 
-    def t_turn_answers_legally():
-        held["s"].send(fx["turn"])
-        reply = held["s"].expect("action", fx["turn"]["request_id"])
-        aid = assert_legal_reply(reply, fx["turn"])
+    def check_turn_answers_legally(self) -> str:
+        """Verify a TURN act is answered with a legal action."""
+        request = self.fx["turn"]
+        self.session.send(request)
+        reply = self.session.expect("action", request["request_id"])
+        aid = assert_legal_reply(reply, request)
         return f"legal action {aid} with valid checkpoint"
 
-    def t_malformed_input_ignored():
-        held["s"].send_raw("this is not json\n")
-        held["s"].expect_no_reply()
-        if "ignoring non-JSON" not in held["s"].stderr_text:
+    def check_malformed_input_ignored(self) -> str:
+        """Verify malformed input is logged and ignored, not answered."""
+        self.session.send_raw("this is not json\n")
+        self.session.expect_no_reply()
+        if "ignoring non-JSON" not in self.session.stderr_text:
             raise CheckFailure("malformed input was not logged to stderr")
         # The session must still be usable afterwards.
-        held["s"].send(fx["turn_draw_only"])
-        reply = held["s"].expect("action", fx["turn_draw_only"]["request_id"])
-        aid = assert_legal_reply(reply, fx["turn_draw_only"])
+        request = self.fx["turn_draw_only"]
+        self.session.send(request)
+        reply = self.session.expect("action", request["request_id"])
+        aid = assert_legal_reply(reply, request)
         return f"no stdout reply; stderr logged; session survived ({aid})"
 
-    def t_after_draw_answers_legally():
-        held["s"].send(fx["after_draw"])
-        reply = held["s"].expect("action", fx["after_draw"]["request_id"])
-        aid = assert_legal_reply(reply, fx["after_draw"])
+    def check_after_draw_answers_legally(self) -> str:
+        """Verify an AFTER_DRAW act is answered with a legal action."""
+        request = self.fx["after_draw"]
+        self.session.send(request)
+        reply = self.session.expect("action", request["request_id"])
+        aid = assert_legal_reply(reply, request)
         return f"AFTER_DRAW answered legally ({aid})"
 
-    def t_choose_color():
-        held["s"].send(fx["choose_color"])
-        reply = held["s"].expect("action", fx["choose_color"]["request_id"])
-        aid = assert_legal_reply(reply, fx["choose_color"])
+    def check_choose_color(self) -> str:
+        """Verify a CHOOSE_INITIAL_COLOR act is answered legally."""
+        request = self.fx["choose_color"]
+        self.session.send(request)
+        reply = self.session.expect("action", request["request_id"])
+        aid = assert_legal_reply(reply, request)
         return f"initial colour answered legally ({aid})"
 
-    def t_restart_from_checkpoint():
-        held["s"].kill()
-        spawn()
-        held["s"].send(fx["initialize"])
-        held["s"].expect("ready", fx["initialize"]["request_id"])
-        held["s"].send(fx["restart_turn"])
-        reply = held["s"].expect("action", fx["restart_turn"]["request_id"])
-        aid = assert_legal_reply(reply, fx["restart_turn"])
+    def check_restart_from_checkpoint(self) -> str:
+        """Verify a respawned agent answers from the checkpoint alone."""
+        self.session.kill()
+        self.spawn()
+        self.session.send(self.fx["initialize"])
+        self.session.expect("ready", self.fx["initialize"]["request_id"])
+        request = self.fx["restart_turn"]
+        self.session.send(request)
+        reply = self.session.expect("action", request["request_id"])
+        aid = assert_legal_reply(reply, request)
         return f"respawned agent answers from checkpoint alone ({aid})"
 
-    def t_game_over():
-        held["s"].send(fx["game_over"])
-        held["s"].expect("done", fx["game_over"]["request_id"])
-        held["s"].wait_exit()
+    def check_game_over(self) -> str:
+        """Verify game_over is acknowledged and the process exits."""
+        request = self.fx["game_over"]
+        self.session.send(request)
+        self.session.expect("done", request["request_id"])
+        self.session.wait_exit()
         return "done acknowledged; process exited"
 
-    def t_stdout_discipline():
-        lines = [raw for session in sessions for raw in session.stdout_lines]
+    def check_stdout_discipline(self) -> str:
+        """Verify every stdout line is a well-formed protocol message."""
+        lines = [raw for session in self.sessions
+                 for raw in session.stdout_lines]
         for raw in lines:
             msg = json.loads(raw)
             assert msg.get("type") in ("ready", "action", "done"), msg
             assert isinstance(msg.get("request_id"), str), msg
         return f"{len(lines)} stdout lines, all protocol JSON"
 
-    for name, func in [
-        ("initialize", t_initialize),
-        ("turn-answers-legally", t_turn_answers_legally),
-        ("malformed-input", t_malformed_input_ignored),
-        ("after-draw", t_after_draw_answers_legally),
-        ("choose-color", t_choose_color),
-        ("restart", t_restart_from_checkpoint),
-        ("game-over", t_game_over),
-        ("stdout-discipline", t_stdout_discipline),
-    ]:
-        record(name, func)
-    if "s" in held:
-        held["s"].kill()
-    return results
+    def run(self) -> list[CheckResult]:
+        """Run every check; return a list of (name, ok, detail)."""
+        checks: list[tuple[str, Callable[[], str]]] = [
+            ("initialize", self.check_initialize),
+            ("turn-answers-legally", self.check_turn_answers_legally),
+            ("malformed-input", self.check_malformed_input_ignored),
+            ("after-draw", self.check_after_draw_answers_legally),
+            ("choose-color", self.check_choose_color),
+            ("restart", self.check_restart_from_checkpoint),
+            ("game-over", self.check_game_over),
+            ("stdout-discipline", self.check_stdout_discipline),
+        ]
+        results: list[CheckResult] = []
+        try:
+            for name, func in checks:
+                results.append(self._record(name, func))
+        finally:
+            if "s" in self.held:
+                self.session.kill()
+            self._stack.close()
+        return results
+
+    @staticmethod
+    def _record(name: str, func: Callable[[], str]) -> CheckResult:
+        """Run one check and record its pass/fail detail."""
+        try:
+            return (name, True, func() or "")
+        except CheckFailure as exc:
+            return (name, False, str(exc))
+        except HARNESS_ERRORS as exc:
+            return (name, False, f"harness error: {exc}")
 
 
-def agent_command(kind, root, agent_path=None):
+def check_agent(cmd: list[str], cwd: str | None, label: str) -> list[CheckResult]:
+    """Run every check; return a list of (name, ok, detail)."""
+    return SmokeCheck(cmd, cwd, label).run()
+
+
+def agent_command(kind: str, root: str, agent_path: str | None = None) -> list[str]:
+    """Return the subprocess command for the requested agent starter."""
     if agent_path:
         path = Path(agent_path)
         if not path.is_absolute():
@@ -398,7 +493,8 @@ def agent_command(kind, root, agent_path=None):
     raise CheckFailure(f"unknown agent kind {kind!r}")
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
+    """Run the protocol smoke check from the command line."""
     ap = argparse.ArgumentParser(description="unoSDK protocol smoke check")
     ap.add_argument("--agent", choices=["python", "ts"], default="python")
     ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))

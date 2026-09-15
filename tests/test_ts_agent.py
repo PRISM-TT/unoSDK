@@ -7,17 +7,19 @@ agent, not a dev tool): the starter needs Node >= 22.18 and erasable-syntax
 sources, which the probe below verifies directly.
 """
 
+import contextlib
 import json
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
+from collections.abc import Iterator
 from pathlib import Path
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
+from typing import Any
 
-import check  # noqa: E402
+from tools import check
+
+ROOT = Path(__file__).resolve().parent.parent
 
 NODE = shutil.which("node")
 # After the documented switch the submission lives at src/agent.ts;
@@ -30,6 +32,7 @@ STRIP_PROBE = "const x: number = 40 + 2;\nconsole.log(x);\n"
 
 
 def node_strips_types() -> bool:
+    """Probe whether node can run type-stripped TypeScript."""
     if NODE is None:
         return False
     try:
@@ -37,45 +40,60 @@ def node_strips_types() -> bool:
             tmp.write(STRIP_PROBE)
             probe = tmp.name
         proc = subprocess.run([NODE, probe], capture_output=True, text=True,
-                              timeout=30)
+                              timeout=30, check=False)
         return proc.returncode == 0 and proc.stdout.strip() == "42"
     except (OSError, subprocess.SubprocessError):
         return False
 
 
+@contextlib.contextmanager
+def agent_process(cmd: list[str]) -> Iterator[subprocess.Popen[str]]:
+    """Start an agent process; terminate it when the block exits."""
+    proc = subprocess.Popen(
+        cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True)
+    try:
+        yield proc
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+
+
 @unittest.skipIf(not node_strips_types(),
                  "node missing or too old for type stripping (>= 22.18 required)")
 class TsAgentTest(unittest.TestCase):
-    def test_full_protocol_lifecycle(self):
+    """Protocol lifecycle tests for the TypeScript starter."""
+
+    def test_full_protocol_lifecycle(self) -> None:
+        """Exercise the scripted lifecycle against the TS agent."""
+        assert NODE is not None
         results = check.check_agent([NODE, str(TS_AGENT)], str(ROOT), "ts")
         failures = [f"{name}: {detail}" for name, ok, detail in results if not ok]
         self.assertEqual(failures, [], f"smoke failures: {failures}")
         self.assertGreaterEqual(len(results), 8)
 
-    def test_starts_through_symlinked_path(self):        # argv[1] may contain symlinks (macOS /tmp -> /private/tmp) while
+    def test_starts_through_symlinked_path(self) -> None:
+        """Agent must start when argv[1] contains symlinks."""
+        assert NODE is not None
+        # argv[1] may contain symlinks (macOS /tmp -> /private/tmp) while
         # import.meta.url is resolved; startup must not silently skip.
-        import json
         with tempfile.TemporaryDirectory() as tmp:
             link = Path(tmp) / "agent-link.ts"
             link.symlink_to(TS_AGENT)
             (Path(tmp) / "package.json").write_text('{"type": "module"}')
-            proc = subprocess.Popen(
-                [NODE, str(link)], stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            try:
+            with agent_process([NODE, str(link)]) as proc:
                 out, _ = proc.communicate(
                     input='{"type":"initialize","protocol_version":"1.0",'
                           '"request_id":"r0","game_id":"g","seat":0,'
                           '"ruleset":"triad-uno-v1","config":{"max_turns":1000}}\n',
                     timeout=30)
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
             reply = json.loads(out.strip().splitlines()[0])
             self.assertEqual(reply["type"], "ready")
             self.assertEqual(reply["request_id"], "r0")
 
-    def test_default_select_action_prefers_play(self):
+    def test_default_select_action_prefers_play(self) -> None:
+        """Default selectAction prefers first play, else first legal action."""
+        assert NODE is not None
         # Call the default selectAction directly: first play wins, else the
         # first legal action, checkpoint passed through untouched.
         script = (
@@ -91,9 +109,10 @@ class TsAgentTest(unittest.TestCase):
         )
         proc = subprocess.run(
             [NODE, "--input-type=module", "--eval", script, str(TS_AGENT)],
-            capture_output=True, text=True, timeout=60)
+            capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
-        first, second = json.loads(proc.stdout.strip())
+        parsed: list[dict[str, Any]] = json.loads(proc.stdout.strip())
+        first, second = parsed
         self.assertEqual(first["action_id"], "a1")
         self.assertEqual(first["agentState"], {"n": 1})
         self.assertEqual(second["action_id"], "a0")

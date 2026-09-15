@@ -12,8 +12,11 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import unittest
 from pathlib import Path
+from types import ModuleType
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -25,9 +28,11 @@ PY_DIR = ROOT / "src" / "uno_agent"
 HAS_PY = (PY_DIR / "protocol.py").exists()
 VENDOR_PROTOCOL = PY_DIR / "protocol.py"
 VENDOR_SCHEMAS = PY_DIR / "schemas"
-RECORDED = None
+RECORDED: dict[str, Any] | None = None
 if (PY_DIR / "VENDOR.json").exists():
-    RECORDED = json.loads((PY_DIR / "VENDOR.json").read_text())
+    _recorded = json.loads((PY_DIR / "VENDOR.json").read_text())
+    if isinstance(_recorded, dict):
+        RECORDED = _recorded
 
 TS_ROOT = ROOT / "src"
 TS_TEMPLATE = ROOT / "templates" / "typescript" / "src"
@@ -40,7 +45,8 @@ else:
 HAS_TS = TS_PROTOCOL.exists()
 
 
-def find_uno_checkout():
+def find_uno_checkout() -> Path | None:
+    """Locate the sibling UNO engine checkout, if available."""
     env = os.environ.get("UNO_CHECKOUT")
     if env:
         cand = Path(env)
@@ -52,8 +58,11 @@ def find_uno_checkout():
     return None
 
 
-def load_module(path, name):
+def load_module(path: Path, name: str) -> ModuleType:
+    """Load a Python module from a file path under the given name."""
     spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {name} from {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -64,8 +73,16 @@ UNO = find_uno_checkout()
 
 @unittest.skipIf(UNO is None, "no UNO checkout found (set UNO_CHECKOUT)")
 class CompatTest(unittest.TestCase):
+    """Cross-check vendored protocol against the UNO engine checkout."""
+
+    uno: Any
+    vendor: Any
+    uno_schemas: Path
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
+        """Load reference and vendored protocol modules."""
+        assert UNO is not None
         uno_proto = UNO / "src" / "triad_uno" / "protocol.py"
         cls.uno = load_module(uno_proto, "uno_protocol_reference")
         cls.vendor = (load_module(VENDOR_PROTOCOL, "uno_protocol_vendored")
@@ -73,32 +90,36 @@ class CompatTest(unittest.TestCase):
         cls.uno_schemas = UNO / "src" / "triad_uno" / "schemas"
 
     @unittest.skipUnless(HAS_PY, "Python starter not present (swapped layout?)")
-    def test_vendored_files_match_recorded_revision(self):
+    def test_vendored_files_match_recorded_revision(self) -> None:
+        """Vendored bytes must equal the recorded UNO revision's bytes."""
         # The bytes we ship must equal the recorded UNO revision's bytes, so
         # local uncommitted edits in the checkout can never silently count as
         # "compatible".
-        import subprocess
+        assert UNO is not None
+        assert RECORDED is not None
         sha = RECORDED["source_revision"]
         pairs = [("src/triad_uno/protocol.py", VENDOR_PROTOCOL)]
         pairs += [(f"src/triad_uno/schemas/{p.name}", p)
                   for p in sorted(VENDOR_SCHEMAS.glob("*.json"))]
         for repo_rel, local_path in pairs:
             proc = subprocess.run(["git", "show", f"{sha}:{repo_rel}"], cwd=UNO,
-                                  capture_output=True)
+                                  capture_output=True, check=False)
             self.assertEqual(proc.returncode, 0,
                              f"recorded revision {sha} is missing {repo_rel}")
             self.assertEqual(proc.stdout.decode("utf-8"), local_path.read_text(),
                              f"vendored {local_path.name} differs from {sha}")
 
     @unittest.skipUnless(HAS_PY, "Python starter not present (swapped layout?)")
-    def test_protocol_constants_match(self):
+    def test_protocol_constants_match(self) -> None:
+        """Vendored protocol constants must match the reference."""
         for attr in ("PROTOCOL_VERSION", "MAX_PROTOCOL_LINE", "MAX_CHECKPOINT",
                      "ORGANIZER_MSGS", "AGENT_MSGS"):
             self.assertEqual(getattr(self.vendor, attr), getattr(self.uno, attr),
                              f"vendored {attr} diverged from UNO")
 
     @unittest.skipUnless(HAS_PY, "Python starter not present (swapped layout?)")
-    def test_builders_match(self):
+    def test_builders_match(self) -> None:
+        """Vendored builders must match the reference builders."""
         u, v = self.uno, self.vendor
         self.assertEqual(
             v.build_initialize("g", 2, "g-d0", 1000),
@@ -115,7 +136,8 @@ class CompatTest(unittest.TestCase):
         self.assertEqual(v.build_done("g-d9"), u.build_done("g-d9"))
 
     @unittest.skipUnless(HAS_PY, "Python starter not present (swapped layout?)")
-    def test_validators_match(self):
+    def test_validators_match(self) -> None:
+        """Vendored validators must agree with the reference on samples."""
         u, v = self.uno, self.vendor
         samples = [
             {"type": "initialize", "protocol_version": "1.0", "request_id": "r",
@@ -146,7 +168,8 @@ class CompatTest(unittest.TestCase):
                              u.validate_agent_response(msg, mtype, rid, legal),
                              f"agent validation diverged on {msg!r}")
 
-    def test_schemas_byte_identical(self):
+    def test_schemas_byte_identical(self) -> None:
+        """Vendored JSON schemas must be byte-identical to the reference."""
         for schema in sorted(p.name for p in self.uno_schemas.glob("*.json")):
             reference = (self.uno_schemas / schema).read_text()
             if HAS_PY:
@@ -157,14 +180,19 @@ class CompatTest(unittest.TestCase):
                 self.assertEqual(ts, reference, f"TS schema {schema} diverged")
 
     @unittest.skipUnless(HAS_TS, "TypeScript starter not present")
-    def test_ts_protocol_constants_and_errors_match(self):
+    def test_ts_protocol_constants_and_errors_match(self) -> None:
+        """TypeScript protocol constants and errors must match the reference."""
         src = TS_PROTOCOL.read_text()
         self.assertIn(f'"{self.uno.PROTOCOL_VERSION}"', src.replace("'", '"'))
         for const, value in (("MAX_PROTOCOL_LINE", self.uno.MAX_PROTOCOL_LINE),
                              ("MAX_CHECKPOINT", self.uno.MAX_CHECKPOINT)):
             match = re.search(rf"{const}\s*=\s*([\d\s*]+);", src)
             self.assertIsNotNone(match, f"{const} missing from protocol.ts")
-            self.assertEqual(eval(match.group(1)), value, const)  # noqa: S307
+            assert match is not None
+            computed = 1
+            for factor in match.group(1).split("*"):
+                computed *= int(factor.strip())
+            self.assertEqual(computed, value, const)
         # The fixed organizer-validation error strings must stay identical so
         # agents and runners agree on faults.
         bad_messages = [
