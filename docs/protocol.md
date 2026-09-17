@@ -40,7 +40,7 @@ Key fields:
 | `draw_pile_size` / `discard_pile_size` | Public pile sizes, not contents. |
 | `history` | Full public event list so far (below). Reconstruct beliefs here. |
 | `drawn_card_ref` | Points into `hand` in `AFTER_DRAW`, else null. |
-| `legal_actions` | Every legal move with `a0..` ids for this request only. |
+| `legal_actions` | Every legal move with `a0..` ids for this request only. During a pending multiplier chain, compatible multiplier cards are `play` actions and `draw` accepts the accumulated penalty. |
 | `agent_state` | Your last accepted checkpoint (or null). |
 | `finished_order` / `is_finished` | Placements so far; finished seats are skipped. |
 
@@ -60,10 +60,10 @@ restarted agent sees everything it is entitled to. Common events (each with
 | `initial_discard` | `card`. |
 | `initial_skip` / `initial_draw_two` / `initial_reverse` | `skipped`/`penalized`+`drawn`/`selected`, `next_seat`. |
 | `initial_color_choice` | `color`, `draw_pile_size`, `discard_pile_size`. |
-| `play` | `card`, `active_color` (+`from_draw` when the drawn card was played). |
+| `play` | `card`, `active_color` (+`from_draw` when the drawn card was played). Multiplier plays also include the public `pending_penalty` total. |
 | `draw` | `drawn` (0 or 1). Zero draws happen when even recycling finds no cards. |
 | `keep_auto` / `keep` | Drawn card kept automatically / voluntarily. |
-| `penalty_draw` | `count`, `cause` (`draw_two`/`wild_draw_four`), `from`. |
+| `penalty_draw` | `count`, public requested `penalty`, `cause` (`draw_two`/`wild_draw_four`), `from`. |
 | `skip` | `skipped`. `reverse` carries the new `direction`. |
 | `finish` / `finish_auto` | `placement`. The last seat is auto-placed 4th. |
 | `game_end` | `placements`, `is_draw`, `unfinished`, `reason`. |
@@ -77,8 +77,9 @@ Play/draw/keep/penalty/skip/reverse/finish events also carry post-step
 `legal_actions` entries look like
 `{"action_id": "a0", "type": "play", "card_ref": "h3", "card": {...}}` with an
 extra `color` for wild plays (four colour variants, ordered by your most
-common hand colour). Other types: `draw` (TURN, only with no legal play),
-`keep` (AFTER_DRAW), `choose_color` (CHOOSE_INITIAL_COLOR). Reply:
+common hand colour). Other types: `draw` (normal TURN draw when no play is
+available, or accept a pending multiplier penalty), `keep` (AFTER_DRAW), and
+`choose_color` (CHOOSE_INITIAL_COLOR). Reply:
 
 ```json
 {"type": "action", "request_id": "g-d12", "action_id": "a0", "agent_state": {"memory": 2}}

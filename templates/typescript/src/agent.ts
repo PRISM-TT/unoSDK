@@ -45,6 +45,22 @@ export interface Selection {
   agentState: unknown;
 }
 
+function pendingPenalty(observation: Observation): number {
+  let total = 0;
+  const history = Array.isArray(observation.history) ? observation.history : [];
+  for (const event of history) {
+    const item = event as { type?: unknown; card?: { kind?: unknown } };
+    if (item.type === "play") {
+      if (item.card?.kind === "draw_two") total += 2;
+      if (item.card?.kind === "wild_draw_four") total += 4;
+    } else if (item.type === "penalty_draw") {
+      total = 0;
+    }
+  }
+  const reported = observation.pending_penalty;
+  return typeof reported === "number" && reported >= 0 ? reported : total;
+}
+
 /**
  * Choose a playable action when one exists, else the first legal action.
  *
@@ -59,6 +75,14 @@ export interface Selection {
  */
 export function selectAction(observation: Observation, agentState: unknown): Selection {
   const legal = (observation && observation.legal_actions) || [];
+  // A pending penalty offers compatible multiplier plays and a ``draw``
+  // action to accept the chain. Continue the chain when possible.
+  if (observation?.phase === "TURN" && pendingPenalty(observation) > 0) {
+    const stack = legal.find((a) => a.type === "play");
+    if (stack) {
+      return { action_id: stack.action_id, agentState: agentState ?? null };
+    }
+  }
   const play = legal.find((a) => a.type === "play");
   const chosen = play || legal[0];
   if (!chosen) {

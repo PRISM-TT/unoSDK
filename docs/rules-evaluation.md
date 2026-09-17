@@ -16,8 +16,12 @@
   exactly one card when cards remain. If it is playable you may play it (with
   colour choice for wilds) or keep it; other cards cannot be played that
   turn. Otherwise it is kept automatically and the turn ends.
-- **Penalties:** Draw Two / Wild Draw Four make the next unfinished seat draw
-  2/4 (as many as possible when short) and lose its turn. No stacking.
+- **Penalties and stacking:** A Draw Two may be stacked on Draw Two, and a
+  Wild Draw Four may be stacked on either multiplier. The recipient may play a
+  compatible multiplier or choose `draw` to accept the accumulated penalty;
+  accepting draws the full amount (as many as possible when short) and loses
+  that turn. A stacked Wild Draw Four bypasses the ordinary active-colour
+  restriction.
 - **Skip / Reverse:** skip the next seat in the current direction; reverse
   flips direction, then play proceeds to the next seat in the new direction.
 - **UNO declaration:** automatic. **Challenges:** none.

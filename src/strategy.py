@@ -26,10 +26,33 @@ persist past the current request.
 from typing import Any
 
 
+def _pending_penalty(observation: dict[str, Any]) -> int:
+    """Reconstruct the public multiplier chain after a process restart."""
+    total = 0
+    for event in observation.get("history") or []:
+        if event.get("type") == "play":
+            kind = (event.get("card") or {}).get("kind")
+            if kind == "draw_two":
+                total += 2
+            elif kind == "wild_draw_four":
+                total += 4
+        elif event.get("type") == "penalty_draw":
+            total = 0
+    reported = observation.get("pending_penalty")
+    return reported if isinstance(reported, int) and reported >= 0 else total
+
+
 def select_action(observation: dict[str, Any],
                   agent_state: Any) -> tuple[str, Any]:
     """Choose a playable action when one exists, else the first legal action."""
     legal = observation["legal_actions"]
+    # During stacking, the organizer offers compatible multiplier plays plus
+    # ``draw`` to accept the chain. Prefer continuing the chain; this explicit
+    # branch also works with observations that include a public pending total.
+    if observation.get("phase") == "TURN" and _pending_penalty(observation):
+        stack = [action for action in legal if action["type"] == "play"]
+        if stack:
+            return stack[0]["action_id"], agent_state
     for action in legal:
         if action["type"] == "play":
             return action["action_id"], agent_state
