@@ -18,3 +18,9 @@ alternative lives under `templates/typescript/`.
 
 Start with `docs/quickstart.md`. Submit your repository URL plus the full
 commit SHA (see `docs/submission.md`).
+
+## Bundled local evaluator
+
+Run `python3 tools/local_match.py --games 3` for protocol self-play without
+a separate evaluator checkout. See [local testing](docs/local-testing.md) for
+baselines, training, validation and snapshot provenance.
