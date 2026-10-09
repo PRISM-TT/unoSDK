@@ -19,6 +19,9 @@ alternative lives under `templates/typescript/`.
 Start with `docs/quickstart.md`. Submit your repository URL plus the full
 commit SHA (see `docs/submission.md`).
 
+GPU agents have a 1 GiB per-agent VRAM admission allowance. See the submission
+guide for the current enforcement limitation and model sizing guidance.
+
 ## Bundled local evaluator
 
 Run `python3 tools/local_match.py --games 3` for protocol self-play without

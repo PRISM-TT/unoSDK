@@ -28,6 +28,15 @@ Symptoms: `timeout` faults, rising `latency_max`, slow games.
 - Keep per-decision work bounded: full-history scans are fine (history is
   small), model inference must fit comfortably inside the budget.
 
+## GPU memory
+
+- GPU models have a maximum 1 GiB per-agent VRAM admission allowance. The
+  runtime currently accounts for this allowance but does not enforce a hard
+  per-container VRAM cap.
+- Include CUDA context, framework, and inference workspace allocations when
+  estimating peak use. If the model needs more than 1 GiB, use a smaller model
+  or submit a CPU agent.
+
 ## Restart bugs
 
 Symptoms: everything passes until `--restart-test`, then fallbacks or
