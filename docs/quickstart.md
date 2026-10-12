@@ -1,3 +1,5 @@
+> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines current configurable setup and scoring. Older source-upload instructions below are historical.
+
 # Quickstart: from fork to a submitted UNO agent
 
 You submit an **executable agent**, not a weights file. It speaks

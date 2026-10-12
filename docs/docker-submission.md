@@ -1,0 +1,58 @@
+# Participant image standard
+
+Submit a Linux/amd64 `registry/repository@sha256:<64 lowercase hex>` reference.
+Images must use exec-form ENTRYPOINT and `USER 10000:10000`, contain all code,
+dependencies and model weights, and require no runtime downloads or networking.
+Do not declare Docker VOLUMEs. Only bounded `/tmp` scratch is writable.
+
+Required labels (example CPU algorithm):
+
+```dockerfile
+LABEL org.triad-uno.protocol="1.0" org.triad-uno.runtime="2" org.triad-uno.sdk="uno-sdk-2" \
+      org.triad-uno.cpu="1" org.triad-uno.ram-bytes="1073741824" \
+      org.triad-uno.scratch-bytes="134217728" org.triad-uno.pids="64" \
+      org.triad-uno.gpu="false" org.triad-uno.gpu-bytes="0"
+```
+
+Declare positive CPU/RAM/scratch/PIDs; GPU bytes must be positive exactly when
+GPU=true. Requests exceeding event policy are rejected. Labels are enforced by
+Docker where supported and by shared host admission; GPU bytes are accounting,
+not a hard CUDA memory cap. The prescribed UID is enforced again at launch.
+
+`Dockerfile.cpu`: standard-library algorithm. `Dockerfile.ml-cpu`: packaged
+untrained Torch policy running on CPU. `Dockerfile.gpu`: same UNO-compatible
+fixture requiring CUDA. The GPU example requests 0.5 CPU, 1 GiB RAM, 128 MiB
+scratch, 64 PIDs and 512 MiB GPU reservation. Requirements files pin Torch 2.6.0
+to the CPU/cu124 wheel channel; resolve complete transitive hash locks and pin
+your build base before a release. For air-gapped builds pre-download wheels and
+base images, install with `--no-index --find-links`, and use `--pull=never`.
+Do not claim an offline build works before testing the complete wheel set.
+
+Use strict newline-delimited UNO SDK JSON on stdin/stdout, never Bluff actions.
+Reply to initialize with ready, act with a supplied legal `action_id`, and
+game_over with done. Echo the exact request ID. stdout is protocol-only;
+diagnostics go to stderr. Bounds: 4 MiB line, 1 MiB checkpoint, 10 MiB stderr
+per attempt, default 64 MiB stdout per attempt. Floods are participant faults.
+The published event configuration contains players, initial_hand_size,
+max_turns and position_points. One deck is fixed. Use hand_sizes length rather
+than assuming four players. Own cards use local h-refs; seeds/other hands are
+never exposed. Full public history remains available.
+
+Persistent state belongs in JSON `agent_state`, not files. A null returned state
+keeps the prior accepted checkpoint. On restart, initialize loads weights; the
+next act supplies the last checkpoint. Process memory and `/tmp` are expendable.
+Correct initialization, all UNO decision phases, restart and terminal shutdown
+are required for admission. A failed participant gets documented legal fallback
+actions; faults and fallbacks appear in event aggregates.
+
+For CUDA, call `uno_agent.gpu.configure_torch(torch, require_cuda=True)` before
+loading your model onto the device. Only the assigned device is visible as
+cuda:0; `UNO_GPU_MEMORY_BYTES` is supplied by the organizer. PyTorch's allocator
+limit does not cap all context, CUDA or library allocations. Shared arbitrary
+CUDA has no hard memory isolation and concurrency does not guarantee simultaneous
+kernels. The fixture is a verification tool, not a competitive trained model.
+
+CPU preflight: `python -m triad_uno.image_check IMAGE --manifest EVENT.json`.
+GPU preflight: organizer-approved `python -m triad_uno.hardware EVENT.json
+--output verification-output/preflight --mode preflight --execute`.
+See the organizer's RUNNING.md for build, registry, event and resume commands.

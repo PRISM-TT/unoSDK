@@ -1,0 +1,16 @@
+FROM python:3.11-slim
+WORKDIR /app
+LABEL org.triad-uno.protocol="1.0" org.triad-uno.runtime="2" org.triad-uno.sdk="uno-sdk-2" \
+      org.triad-uno.cpu="0.5" org.triad-uno.ram-bytes="1073741824" \
+      org.triad-uno.scratch-bytes="134217728" org.triad-uno.pids="64" \
+      org.triad-uno.gpu="false" org.triad-uno.gpu-bytes="0"
+COPY examples/ml_fixture/requirements.cpu.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+COPY src/ ./src/
+COPY examples/ml_fixture/ ./examples/ml_fixture/
+COPY models/ ./models/
+COPY examples/ml_fixture/submission.cpu.json ./submission.json
+RUN python examples/ml_fixture/model.py
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONIOENCODING=utf-8 HOME=/tmp
+USER 10000:10000
+ENTRYPOINT ["python", "examples/ml_fixture/agent.py"]

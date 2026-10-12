@@ -1,3 +1,5 @@
+> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines current configurable setup and scoring. Older source-upload instructions below are historical.
+
 # Submission guide: URL + SHA, files, dependencies, packaging
 
 ## What you submit

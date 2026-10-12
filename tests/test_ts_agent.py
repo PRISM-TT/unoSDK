@@ -79,7 +79,10 @@ class TsAgentTest(unittest.TestCase):
         # import.meta.url is resolved; startup must not silently skip.
         with tempfile.TemporaryDirectory() as tmp:
             link = Path(tmp) / "agent-link.ts"
-            link.symlink_to(TS_AGENT)
+            try:
+                link.symlink_to(TS_AGENT)
+            except OSError as exc:
+                self.skipTest(f"symlinks unavailable: {exc}")
             (Path(tmp) / "package.json").write_text('{"type": "module"}')
             with agent_process([NODE, str(link)]) as proc:
                 out, _ = proc.communicate(
@@ -108,7 +111,7 @@ class TsAgentTest(unittest.TestCase):
             "console.log(JSON.stringify(out));\n"
         )
         proc = subprocess.run(
-            [NODE, "--input-type=module", "--eval", script, str(TS_AGENT)],
+            [NODE, "--input-type=module", "--eval", script, TS_AGENT.as_uri()],
             capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
         parsed: list[dict[str, Any]] = json.loads(proc.stdout.strip())

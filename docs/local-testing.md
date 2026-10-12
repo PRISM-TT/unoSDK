@@ -1,3 +1,5 @@
+> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines current configurable setup and scoring. Older source-upload instructions below are historical.
+
 # Local testing and self-play
 
 The bundled `local_evaluator/` contains the authoritative UNO rules,
@@ -11,6 +13,7 @@ python3 tools/local_match.py --baseline-only --games 10
 python3 tools/local_match.py --candidate /path/to/submission --games 3
 python3 tools/local_match.py --games 3 --report reports/local.json
 python3 tools/local_match.py --restart-test --games 3
+python3 tools/local_match.py --players 5 --initial-hand-size 6 --games 3
 ```
 
 Default matches launch an independent instance of the candidate in every seat;
@@ -23,6 +26,11 @@ weights resolve from the candidate directory. `--seed`, `--max-turns` and
 checks correctness, not competitive strength. Local subprocesses are trusted
 code and do not enforce Docker, RAM, CPU, GPU or production network restrictions.
 Validate your container separately before submission.
+
+UNO supports 2–10 players and configurable initial hands, with one fixed deck.
+The player/hand configuration is validated before subprocesses start. There is
+no UNO deck-count option. Docker event scoring and resource admission are defined
+by the organizer's RUNNING.md, rather than this trusted local test tool.
 
 For training, expose the bundled package from the repository root:
 
