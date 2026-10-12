@@ -15,4 +15,6 @@ Upstream added a separate `local_evaluator/VENDOR.json` and
 the actual merged organizer commit and source/bundle hashes; both SDK and benchmark
 snapshots are refreshed from the same clean commit. See local-testing.md for refresh
 and verification commands. This snapshot remains outside participant Docker images.
+Snapshot paths use forward slashes and hashes use canonical UTF-8/LF text;
+Git attributes keep bundled files at LF on Windows as well as Linux.
 Record released organizer and SDK Git commits alongside image digests.
