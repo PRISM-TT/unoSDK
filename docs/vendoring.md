@@ -10,6 +10,9 @@ From the outer workspace run `python UNO/tools/sync_sdk.py`, then
 `python UNO/tools/sync_sdk.py --check` and the SDK compatibility tests. The check
 compares the actual authoritative files, copies and recorded hashes. A historical
 Git-based vendor manifest is still understood by the compatibility test.
-No `local_evaluator/VENDOR.json` or vendor_local_evaluator script existed in this
-checkout; the issue register's two-SHA observation does not apply to these files.
+Upstream added a separate `local_evaluator/VENDOR.json` and
+`tools/vendor_local_evaluator.py` during release integration. That snapshot records
+the actual merged organizer commit and source/bundle hashes; both SDK and benchmark
+snapshots are refreshed from the same clean commit. See local-testing.md for refresh
+and verification commands. This snapshot remains outside participant Docker images.
 Record released organizer and SDK Git commits alongside image digests.

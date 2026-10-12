@@ -51,11 +51,11 @@ python3 tools/check.py --agent python     # fast lifecycle smoke test
 python3 -m unittest discover -s tests     # full suite: lifecycle + compat
 ```
 
-Then play real games with a separate UNO engine checkout
+Then play real games with the bundled local evaluator
 (see `local-testing.md`):
 
 ```sh
-triad-uno validate-agent --cmd "python $PWD/src/agent.py" --games 3 --restart-test
+python3 tools/local_match.py --games 3 --restart-test
 ```
 
 Expect `VALIDATION PASSED` with zero fallbacks. The `--restart-test` flag

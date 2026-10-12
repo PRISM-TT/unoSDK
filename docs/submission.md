@@ -50,6 +50,9 @@ from your authenticated token, never from the archive.
 - Standard-library-only starters need no install step (this repo's default).
 - GPU agents set `"execution": "gpu"` and must import lazily with a CPU
   fallback; pin to a published CUDA image tested on the evaluation host.
+- GPU models have a maximum 1 GiB per-agent VRAM admission allowance. The
+  current container setup cannot enforce this as a hard VRAM cap, so keep the
+  model's peak allocation at or below 1 GiB and leave room for CUDA overhead.
 - Ship weights inside `weights/` and list each file in `submission.json`
   `models`. Never download weights at runtime -- evaluation has no network.
 
