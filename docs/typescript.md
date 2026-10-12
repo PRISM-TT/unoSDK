@@ -1,3 +1,7 @@
+> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines current configurable setup and scoring. Older source-upload instructions below are historical.
+
+Create a new TypeScript starter without replacing or deleting Python root files: `python tools/use_typescript.py ../my-uno-ts`. Requires Node 22.18+. If you add packages, package a lockfile and install during the image build (offline npm ci requires a prepopulated cache).
+
 # TypeScript setup: swap the Python starter for the Node one
 
 The TypeScript alternative is a complete submission under
@@ -73,7 +77,7 @@ submission breaks. `tsconfig.json` enforces this for anyone running
 ## 3. Run the equivalent checks
 
 ```sh
-node --version                        # need Node 18+, and >= 22.18 to run .ts
+node --version                        # need Node 22.18+, and >= 22.18 to run .ts
 python3 tools/check.py --agent ts     # fast lifecycle smoke test (8 checks)
 python3 -m unittest discover -s tests # full suite incl. test_ts_agent
 ```

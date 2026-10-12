@@ -101,7 +101,7 @@ def fixtures(game_id: str = "smoke-1") -> dict[str, JsonDict]:
         "initialize": {
             "type": "initialize", "protocol_version": PROTOCOL_VERSION,
             "request_id": f"{game_id}-d0", "game_id": game_id, "seat": 0,
-            "ruleset": "triad-uno-v1", "config": {"max_turns": 1000},
+            "ruleset": "triad-uno-v1", "config": {"max_turns": 1000, "players": 4, "initial_hand_size": 7, "position_points": [5, 3, 2, 1]},
         },
         "turn": {
             "type": "act", "protocol_version": PROTOCOL_VERSION,

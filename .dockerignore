@@ -1,9 +1,8 @@
-docs/
-tests/
-tools/
-templates/
-reports/
-.git/
-__pycache__/
+.git
+__pycache__
 *.pyc
-.DS_Store
+.venv
+node_modules
+reports
+event-output
+*.env

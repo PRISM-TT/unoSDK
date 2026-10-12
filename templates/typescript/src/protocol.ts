@@ -97,7 +97,10 @@ export function validateOrganizerMessage(msg: unknown): string | null {
   }
   if (m.protocol_version !== PROTOCOL_VERSION) return "unsupported protocol version";
   if (m.type === "initialize") {
-    if (![0, 1, 2, 3].includes(m.seat as number)) return "invalid seat";
+    const config = (m.config ?? {}) as Record<string, unknown>;
+    const players = config.players ?? 4;
+    if (!Number.isInteger(players) || (players as number) < 2 || (players as number) > 10) return "invalid players";
+    if (!Number.isInteger(m.seat) || (m.seat as number) < 0 || (m.seat as number) >= (players as number)) return "invalid seat";
   } else if (m.type === "act") {
     if (typeof m.observation !== "object" || m.observation === null) {
       return "act requires observation";

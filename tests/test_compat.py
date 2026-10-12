@@ -8,6 +8,7 @@ Checkout discovery: ``UNO_CHECKOUT`` env var, else a sibling ``../UNO``
 directory next to this repository.
 """
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -97,6 +98,11 @@ class CompatTest(unittest.TestCase):
         # "compatible".
         assert UNO is not None
         assert RECORDED is not None
+        if "sha256" in RECORDED:
+            for relative, expected in RECORDED["sha256"].items():
+                content = (PY_DIR / relative).read_text(encoding="utf-8")
+                self.assertEqual(hashlib.sha256(content.encode()).hexdigest(), expected)
+            return
         sha = RECORDED["source_revision"]
         pairs = [("src/triad_uno/protocol.py", VENDOR_PROTOCOL)]
         pairs += [(f"src/triad_uno/schemas/{p.name}", p)

@@ -1,3 +1,5 @@
+> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines current configurable setup and scoring. Older source-upload instructions below are historical.
+
 # Local testing: engine checkout, validation, restarts, full games
 
 The fast checks in this repo (`tools/check.py`, `python3 -m unittest`)

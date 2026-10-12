@@ -1,3 +1,5 @@
+> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines current configurable setup and scoring. Older source-upload instructions below are historical.
+
 # Protocol reference: observations, history, actions, lifecycle
 
 Wire contract: protocol 1.0, ruleset `triad-uno-v1`. The vendored JSON

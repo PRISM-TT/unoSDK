@@ -171,7 +171,7 @@ export function runAgent(): void {
 // silently skip startup.
 const invokedAsScript =
   typeof process.argv[1] === "string" &&
-  realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
+  realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1].startsWith("file:") ? fileURLToPath(process.argv[1]) : process.argv[1]);
 
 if (invokedAsScript) {
   runAgent();
