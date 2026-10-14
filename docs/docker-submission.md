@@ -32,6 +32,12 @@ complete artifact cache and base images first, then test the exact build with
 uv's offline mode; do not claim an offline build works until the complete
 transitive set is available.
 
+The CUDA template uses `UV_HTTP_TIMEOUT=300` and a BuildKit cache for completed
+dependency downloads. Override the timeout with `--build-arg UV_HTTP_TIMEOUT=600`
+on a slow connection. This is a network timeout, not a total build-time limit.
+Keep Docker's build cache between retries; the CUDA package downloads are large.
+The standard CPU template does not install Torch or CUDA.
+
 Use strict newline-delimited UNO SDK JSON on stdin/stdout, never Bluff actions.
 Reply to initialize with ready, act with a supplied legal `action_id`, and
 game_over with done. Echo the exact request ID. stdout is protocol-only;
