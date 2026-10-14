@@ -22,7 +22,7 @@ instructions live in `docs/typescript.md` of the SDK repository.
 Run the lifecycle smoke check with plain Python 3 (no dependencies):
 
 ```sh
-python3 tools/check.py --agent ts --agent-path src/agent.ts --cwd .
+uv run --locked python tools/check.py --agent ts --agent-path src/agent.ts --cwd .
 ```
 
 Then validate real games with a UNO engine checkout:

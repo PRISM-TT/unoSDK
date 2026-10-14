@@ -1,4 +1,4 @@
-> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines current configurable setup and scoring. Older source-upload instructions below are historical.
+> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines the four-player setup and scoring. Older source-upload instructions below are historical.
 
 # Submission guide: URL + SHA, files, dependencies, packaging
 
@@ -23,7 +23,7 @@ The packaged checkout must contain, at the top level:
 submission.json   # game, protocol_version, entrypoint argv, execution cpu|gpu, language
 Dockerfile        # builds the agent image
 src/              # your code (entrypoint target lives here)
-requirements.txt (or lockfile: uv.lock / package-lock.json / ...)
+requirements.txt or uv.lock (plus a wheelhouse when Python packages are needed)
 README.md
 provenance.md     # libraries, models, data, attribution
 weights/          # optional model files
@@ -38,16 +38,21 @@ weights/          # optional model files
 ```
 
 Rules: the entrypoint is an argument array whose file target must exist in
-the archive (no shell snippets, no absolute host paths); upload limit 2 GiB
-compressed; unsafe paths (`..`, absolute) are rejected; team ownership comes
+the archive (no shell snippets, no absolute host paths); upload limit 1.5 GiB
+compressed and 1.5 GiB total uncompressed contents; unsafe paths (`..`, absolute) are rejected; team ownership comes
 from your authenticated token, never from the archive.
 
 ## Dependencies and weights
 
-- Declare everything your image needs. Python: `requirements.txt` or a
-  lockfile installed in the `Dockerfile` at build time. JavaScript:
+- Declare everything your image needs. Python: `uv.lock` or
+  `requirements.lock` plus a target-platform wheelhouse installed in the
+  `Dockerfile` at build time. JavaScript:
   `package.json` plus lockfile with an `npm ci` build step.
 - Standard-library-only starters need no install step (this repo's default).
+- For offline builds, preload and pin the base images, export the runtime lock,
+  and include every required wheel in the archive. The Dockerfile can install with
+  `uv pip install --system --offline --no-index --find-links /wheels
+  --require-hashes -r requirements.lock`.
 - GPU agents set `"execution": "gpu"` and must import lazily with a CPU
   fallback; pin to a published CUDA image tested on the evaluation host.
 - GPU models have a maximum 1 GiB per-agent VRAM admission allowance. The
@@ -91,3 +96,10 @@ else your latest valid pre-deadline version. A fully received pre-deadline
 upload that later passes still qualifies. After the freeze, no replacement
 code or weights -- and a failed new upload never destroys your older valid
 version.
+
+## Resource and size checks
+
+Run `uv run --locked python tools/check_submission_size.py` during development and
+`uv run --locked python tools/check_submission_size.py --revision HEAD --image YOUR_IMAGE`
+before submitting. RAM and GPU VRAM are each limited to 1 GiB; source and image
+size are each limited to 1.5 GiB. See [resource limits](resource-limits.md).

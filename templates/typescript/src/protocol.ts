@@ -97,12 +97,17 @@ export function validateOrganizerMessage(msg: unknown): string | null {
   }
   if (m.protocol_version !== PROTOCOL_VERSION) return "unsupported protocol version";
   if (m.type === "initialize") {
-    const rawConfig = m.config === undefined ? {} : m.config;
-    if (typeof rawConfig !== "object" || rawConfig === null || Array.isArray(rawConfig)) return "invalid config";
-    const config = rawConfig as Record<string, unknown>;
-    const players = config.players ?? 4;
-    if (!Number.isInteger(players) || (players as number) < 2 || (players as number) > 10) return "invalid players";
-    if (!Number.isInteger(m.seat) || (m.seat as number) < 0 || (m.seat as number) >= (players as number)) return "invalid seat";
+    const config = "config" in m ? m.config : {};
+    if (typeof config !== "object" || config === null || Array.isArray(config)) {
+      return "invalid config";
+    }
+    const players = "players" in config ? config.players : 4;
+    if (typeof players !== "number" || !Number.isInteger(players) || players !== 4) {
+      return "invalid players";
+    }
+    if (typeof m.seat !== "number" || !Number.isInteger(m.seat) || m.seat < 0 || m.seat >= 4) {
+      return "invalid seat";
+    }
   } else if (m.type === "act") {
     if (typeof m.observation !== "object" || m.observation === null) {
       return "act requires observation";

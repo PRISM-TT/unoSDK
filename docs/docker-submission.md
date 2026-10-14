@@ -10,7 +10,7 @@ Required labels (example CPU algorithm):
 ```dockerfile
 LABEL org.triad-uno.protocol="1.0" org.triad-uno.runtime="2" org.triad-uno.sdk="uno-sdk-2" \
       org.triad-uno.cpu="1" org.triad-uno.ram-bytes="1073741824" \
-      org.triad-uno.scratch-bytes="134217728" org.triad-uno.pids="64" \
+      org.triad-uno.scratch-bytes="1073741824" org.triad-uno.pids="128" \
       org.triad-uno.gpu="false" org.triad-uno.gpu-bytes="0"
 ```
 
@@ -21,8 +21,8 @@ not a hard CUDA memory cap. The prescribed UID is enforced again at launch.
 
 `Dockerfile.cpu`: standard-library algorithm. `Dockerfile.ml-cpu`: packaged
 untrained Torch policy running on CPU. `Dockerfile.gpu`: same UNO-compatible
-fixture requiring CUDA. The GPU example requests 0.5 CPU, 1 GiB RAM, 128 MiB
-scratch, 64 PIDs and 512 MiB GPU reservation. Requirements files pin Torch 2.6.0
+fixture requiring CUDA. The GPU example requests 0.5 CPU, 1 GiB RAM, 1 GiB scratch, 128 PIDs
+and 512 MiB GPU reservation. Requirements files pin Torch 2.6.0
 to the CPU/cu124 wheel channel; resolve complete transitive hash locks and pin
 your build base before a release. For air-gapped builds pre-download wheels and
 base images, install with `--no-index --find-links`, and use `--pull=never`.
@@ -33,10 +33,10 @@ Reply to initialize with ready, act with a supplied legal `action_id`, and
 game_over with done. Echo the exact request ID. stdout is protocol-only;
 diagnostics go to stderr. Bounds: 4 MiB line, 1 MiB checkpoint, 10 MiB stderr
 per attempt, default 64 MiB stdout per attempt. Floods are participant faults.
-The published event configuration contains players, initial_hand_size,
-max_turns and position_points. One deck is fixed. Use hand_sizes length rather
-than assuming four players. Own cards use local h-refs; seeds/other hands are
-never exposed. Full public history remains available.
+The published UNO configuration always has four players and one deck. It also
+contains initial_hand_size, max_turns and position_points. Use hand_sizes to read
+the observation shape; do not accept a configurable table size. Own cards use local
+h-refs; seeds and other hands are never exposed. Full public history remains available.
 
 Persistent state belongs in JSON `agent_state`, not files. A null returned state
 keeps the prior accepted checkpoint. On restart, initialize loads weights; the

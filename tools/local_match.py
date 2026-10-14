@@ -20,10 +20,8 @@ def main():
     parser.add_argument("--max-turns", type=int, default=1000)
     parser.add_argument("--timeout", type=float, default=5.0)
     parser.add_argument("--baseline-only", action="store_true", help="fast in-process baseline simulation")
-    parser.add_argument("--players", type=int, default=4, help="UNO supports 2–10 players")
-    if GAME == "uno":
-        parser.add_argument("--initial-hand-size", type=int, default=7, help="cards initially dealt per player; one fixed deck")
-    else:
+    if GAME == "bluff":
+        parser.add_argument("--players", type=int, default=4, help="Bluff supports 4–8")
         parser.add_argument("--decks", type=int, default=1, help="Bluff supports 1–8")
     parser.add_argument("--restart-test", action="store_true", help="UNO: restart every seat before its second decision")
     parser.add_argument("--report", type=Path, help="write JSON diagnostics")
@@ -32,16 +30,14 @@ def main():
         parser.error("games and timeout must be positive")
     if GAME == "uno":
         from triad_uno import engine, baselines, simulator, local_runner
-        try:
-            config = engine.GameConfig(max_turns=args.max_turns, players=args.players,
-                                       initial_hand_size=args.initial_hand_size)
-        except ValueError as exc:
-            parser.error(str(exc))
+        config = engine.GameConfig(max_turns=args.max_turns)
+        players = engine.SEATS
     else:
         if args.restart_test:
             parser.error("--restart-test is supported by the UNO runner only")
         from triad_bluff import engine, baselines, simulator, local_runner
         config = engine.GameConfig(max_turns=args.max_turns, players=args.players, decks=args.decks)
+        players = args.players
     candidate = args.candidate.resolve()
     command = None
     if not args.baseline_only:
@@ -59,7 +55,7 @@ def main():
     for index in range(args.games):
         seed = args.seed + index
         if args.baseline_only:
-            agents = [baselines.HeuristicAgent(seed * 10 + seat) for seat in range(args.players)]
+            agents = [baselines.HeuristicAgent(seed * 10 + seat) for seat in range(players)]
             if GAME == "uno":
                 state, _, _ = simulator.run_game(seed, agents, config)
                 info = {"outcome": local_runner.build_outcome(state), "fallbacks": {}, "faults": []}
@@ -69,16 +65,16 @@ def main():
                 info = {"outcome": state.outcome.to_dict(), "fallbacks": result.fallbacks, "faults": result.faults}
         elif GAME == "uno":
             state, info = local_runner.run_protocol_game(
-                seed, {seat: command for seat in range(args.players)}, {}, config,
+                seed, {seat: command for seat in range(players)}, {}, config,
                 timeout=args.timeout, cwd=str(candidate),
-                chaos_kill=({seat: [2] for seat in range(args.players)} if args.restart_test else None))
+                chaos_kill=({seat: [2] for seat in range(players)} if args.restart_test else None))
         else:
             # The original Bluff runner inherits cwd for relative weights/configuration.
             import os
             previous = Path.cwd()
             try:
                 os.chdir(candidate)
-                result = local_runner.run_commands({seat: command for seat in range(args.players)},
+                result = local_runner.run_commands({seat: command for seat in range(players)},
                     seed, config, timeout=args.timeout, game_id=f"local-{seed}")
             finally:
                 os.chdir(previous)

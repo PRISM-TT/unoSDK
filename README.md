@@ -15,19 +15,33 @@ alternative lives under `templates/typescript/`.
 - `templates/typescript/` — full TS submission + swap instructions
 - `examples/` — reference agents (counter, heuristic, random, torch, node)
   using the hook API; smoke-test any of them with `tools/check.py`
-- `docs/` — quickstart, JavaScript setup, protocol, rules/evaluation, local
-  testing, training, submission, troubleshooting
+- `docs/` — rulebook, quickstart, JavaScript setup, protocol, rules/evaluation,
+  local testing, training, submission, troubleshooting
 - `tools/check.py` — dependency-free protocol smoke check (both languages)
-- `tests/` — `python3 -m unittest discover -s tests`
+- `tests/` — run with `uv run --locked pytest`
 
-Start with `docs/quickstart.md`. Submit your repository URL plus the full
-commit SHA (see `docs/submission.md`).
+Read the [rulebook](docs/rulebook.md), then start with `docs/quickstart.md`.
+Submit your repository URL plus the full commit SHA (see `docs/submission.md`).
 
 GPU agents have a 1 GiB per-agent VRAM admission allowance. See the submission
 guide for the current enforcement limitation and model sizing guidance.
 
 ## Bundled local evaluator
 
-Run `python3 tools/local_match.py --games 3` for protocol self-play without
+Run `uv run --locked python tools/local_match.py --games 3` for protocol self-play without
 a separate evaluator checkout. See [local testing](docs/local-testing.md) for
 baselines, training, validation and snapshot provenance.
+
+## Participant resource limits
+
+RAM is limited to **1 GiB**, GPU VRAM to **1 GiB**, and the complete submission to
+**1.5 GiB**. Existing turn-limit scoring and timing rules remain unchanged.
+See [resource limits and the Git-aware size checker](docs/resource-limits.md).
+
+## Contributor setup
+
+Install uv 0.11.28, then run `uv sync --locked` to create the pinned local
+environment. Use `uv run --locked pytest` for the Python tests and
+`uv run --locked python tools/check.py --agent python` or `--agent ts` for the
+protocol smoke checks. The submitted agent itself remains standard-library
+only by default.

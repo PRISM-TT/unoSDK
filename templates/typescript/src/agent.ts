@@ -144,20 +144,8 @@ export function runAgent(): void {
         }
         send(buildAction(requestId, action_id, agentState ?? null));
       } else if (msg.type === "game_over") {
-        // Acknowledge, then exit: the organizer keeps stdin open, which would
-        // otherwise hold the event loop alive after rl.close(). Flush stdout
-        // first so done is never truncated, with a bounded fallback.
-        const doneLine = JSON.stringify(buildDone(requestId)) + "\n";
-        rl.close();
-        let exited = false;
-        const quit = (): void => {
-          if (!exited) {
-            exited = true;
-            process.exit(0);
-          }
-        };
-        process.stdout.write(doneLine, quit);
-        setTimeout(quit, 1000).unref();
+        send(buildDone(requestId));
+        // Wait for another initialize; the organizer closes stdin at shutdown.
       }
     } catch (e) {
       log(`agent: fatal error: ${e instanceof Error ? e.stack ?? e.message : e}`);

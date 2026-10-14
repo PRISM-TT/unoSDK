@@ -27,13 +27,7 @@ rl.on("line", (raw) => {
     }
     send({ type: "action", request_id: msg.request_id, action_id: legal[0].action_id, agent_state: msg.agent_state ?? null });
   } else if (msg.type === "game_over") {
-    // Acknowledge, then exit: the organizer keeps stdin open, which would
-    // otherwise hold the event loop alive after rl.close(). Flush stdout
-    // first so done is never truncated, with a bounded fallback.
-    const doneLine = JSON.stringify({ type: "done", request_id: msg.request_id }) + "\n";
-    rl.close();
-    process.stdout.write(doneLine, () => process.exit(0));
-    setTimeout(() => process.exit(0), 1000).unref();
+    send({ type: "done", request_id: msg.request_id });
   } else {
     process.stderr.write(`node-agent: unknown message type ${msg.type}\n`);
   }

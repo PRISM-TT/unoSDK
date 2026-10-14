@@ -42,13 +42,31 @@ class LocalEvaluatorTests(unittest.TestCase):
     def test_baseline_simulation(self):
         self.assertIsNotNone(self.run_match("--baseline-only")["outcome"])
 
-    def test_configurable_uno_protocol_game(self):
-        if GAME != "uno":
-            self.skipTest("UNO configuration only")
-        row = self.run_match("--players", "5", "--initial-hand-size", "6")
-        self.assertFalse(row["faults"])
-        self.assertEqual(len(row["fallbacks"]), 5)
-        self.assertEqual(sum(row["fallbacks"].values()), 0)
+    def test_uno_game_config_has_fixed_player_count(self):
+        code = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from triad_uno.engine import GameConfig, SEATS
+assert SEATS == 4
+assert GameConfig().players == SEATS
+try:
+    GameConfig(players=5)
+except TypeError:
+    pass
+else:
+    raise AssertionError('GameConfig must not accept a players argument')
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", code, str(ROOT / "local_evaluator/src")],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_uno_cli_does_not_expose_player_count_option(self):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tools/local_match.py"), "--players", "5"],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("unrecognized arguments: --players", result.stderr)
 
     def test_faulting_agent_fails_validation(self):
         with tempfile.TemporaryDirectory() as directory:

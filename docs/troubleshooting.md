@@ -12,7 +12,7 @@ valid json`, or a climbing fallback count.
   is the most common bug.
 - Wild plays need their `color` variant id, not the card ref. When in doubt,
   return `a0` -- it is always legal.
-- Reproduce minimally: `python3 tools/check.py --agent python` (or `--agent
+- Reproduce minimally: `uv run --locked python tools/check.py --agent python` (or `--agent
   js`) shows the exact failing exchange.
 
 ## Timeouts
@@ -58,14 +58,14 @@ divergent play after the kill.
 Symptoms: image builds locally but validation reports build/startup errors,
 or the agent exits immediately in the image.
 
-- Reproduce the exact entrypoint: `docker run -i --rm <img> python
-  src/agent.py` (or `node src/agent.ts`) fed one `initialize` line must print
+- Reproduce the exact entrypoint: `docker run -i --rm <img>` (or `node src/agent.ts`) fed one `initialize` line must print
   one `ready` line.
 - Do not bake in host paths, `..` segments, or shell wrappers: the manifest
   entrypoint is an argv array resolved inside the image.
-- Install dependencies at build time. There is no network at evaluation, so
-  a runtime `pip install` / `npm install` / weight download fails there even
-  if it works on your laptop.
+- Runtime evaluation has no network. For offline builds, stage Python packages
+  in a target-platform wheelhouse and install from it with locked, offline
+  `uv pip install`; runtime package installation or weight downloads will fail
+  even when local tests pass.
 - Run as non-root (both template Dockerfiles do) and keep writes under the
   tmp allowance; the root filesystem is read-only.
 - If the daemon itself is unavailable, validation falls back to the

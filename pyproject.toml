@@ -7,6 +7,20 @@
 # ``tests/test_compat.py``), so it must not be edited to satisfy a linter and
 # is therefore excluded from the checks below.
 
+[project]
+name = "uno-sdk-starter"
+version = "0.1.0"
+description = "Triad UNO participant starter and local validation tools"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+required-version = "==0.11.28"
+package = false
+
 [tool.pylint.main]
 ignore-paths = [".*uno_agent/protocol[.]py$"]
 

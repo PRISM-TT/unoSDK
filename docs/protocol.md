@@ -1,4 +1,4 @@
-> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines current configurable setup and scoring. Older source-upload instructions below are historical.
+> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines the four-player setup and scoring. Older source-upload instructions below are historical.
 
 # Protocol reference: observations, history, actions, lifecycle
 
@@ -115,7 +115,7 @@ Terminal exchange:
 |---|---|
 | Startup deadline | 60 s |
 | Decision deadline | 5 s (delivery + compute + receipt) |
-| CPU / RAM per agent | 1 vCPU / 4 GiB |
+| CPU / RAM per agent | 1 vCPU / 1 GiB |
 | Protocol line / checkpoint | 4 MiB / 1 MiB |
 | Network during evaluation | none |
 | Users / filesystem | non-root, read-only root, 1 GiB tmp |

@@ -10,6 +10,7 @@ directory next to this repository.
 
 import hashlib
 import importlib.util
+import hashlib
 import json
 import os
 import re
@@ -93,9 +94,9 @@ class CompatTest(unittest.TestCase):
     @unittest.skipUnless(HAS_PY, "Python starter not present (swapped layout?)")
     def test_vendored_files_match_recorded_revision(self) -> None:
         """Vendored bytes must equal the recorded UNO revision's bytes."""
-        # The bytes we ship must equal the recorded UNO revision's bytes, so
-        # local uncommitted edits in the checkout can never silently count as
-        # "compatible".
+        # Require the recorded commit's bytes, or an explicitly recorded and
+        # hashed working-tree override. Unrecorded local edits cannot count
+        # as compatible.
         assert UNO is not None
         assert RECORDED is not None
         if "sha256" in RECORDED:
@@ -112,7 +113,14 @@ class CompatTest(unittest.TestCase):
                                   capture_output=True, check=False)
             self.assertEqual(proc.returncode, 0,
                              f"recorded revision {sha} is missing {repo_rel}")
-            self.assertEqual(proc.stdout.decode("utf-8"), local_path.read_text(),
+            expected = proc.stdout
+            override = RECORDED.get("source_overrides", {}).get(repo_rel)
+            if override is not None:
+                self.assertEqual(RECORDED.get("source_kind"), "working-tree")
+                expected = (UNO / repo_rel).read_bytes()
+                self.assertEqual(hashlib.sha256(expected).hexdigest(), override,
+                                 f"upstream {repo_rel} changed after the recorded override")
+            self.assertEqual(expected, local_path.read_bytes(),
                              f"vendored {local_path.name} differs from {sha}")
 
     @unittest.skipUnless(HAS_PY, "Python starter not present (swapped layout?)")
@@ -154,6 +162,11 @@ class CompatTest(unittest.TestCase):
              "game_id": "g"},
             {"type": "bogus"},
             "not-a-dict",
+        ]
+        samples += [
+            {"type": "initialize", "protocol_version": "1.0", "request_id": "r",
+             "game_id": "g", "seat": 0, "config": {"players": players}}
+            for players in (2, 3, 4, 5, 8, 10, True, "4")
         ]
         for sample in samples:
             self.assertEqual(v.validate_organizer_message(sample),

@@ -1,4 +1,4 @@
-> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines current configurable setup and scoring. Older source-upload instructions below are historical.
+> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines the four-player setup and scoring. Older source-upload instructions below are historical.
 
 Create a new TypeScript starter without replacing or deleting Python root files: `python tools/use_typescript.py ../my-uno-ts`. Requires Node 22.18+. If you add packages, package a lockfile and install during the image build (offline npm ci requires a prepopulated cache).
 
@@ -77,16 +77,16 @@ submission breaks. `tsconfig.json` enforces this for anyone running
 ## 3. Run the equivalent checks
 
 ```sh
-node --version                        # need Node 22.18+, and >= 22.18 to run .ts
-python3 tools/check.py --agent ts     # fast lifecycle smoke test (8 checks)
-python3 -m unittest discover -s tests # full suite incl. test_ts_agent
+node --version                        # need Node 22.18+ to run .ts
+uv run --locked python tools/check.py --agent ts # fast lifecycle smoke test (8 checks)
+uv run --locked pytest                    # full suite incl. test_ts_agent
 ```
 
 `tools/check.py --agent ts` drives `templates/typescript/src/agent.ts`. Once
 you have replaced the root files as above, check the swapped layout instead:
 
 ```sh
-python3 tools/check.py --agent ts --agent-path src/agent.ts --cwd .
+uv run --locked python tools/check.py --agent ts --agent-path src/agent.ts --cwd .
 ```
 
 Then play real games with a UNO checkout (`local-testing.md`):

@@ -72,7 +72,7 @@ def _handle_game_over(msg: dict[str, Any],
 def run_agent(select_action: SelectAction,
               on_initialize: InitializeHook | None = None,
               on_game_over: GameOverHook | None = None) -> None:
-    """Run the agent loop until ``game_over``.
+    """Run the agent loop until stdin closes, reinitializing between games.
 
     ``select_action(observation, agent_state)`` must return
     ``(action_id, new_agent_state)`` where ``action_id`` is one of the current
@@ -106,4 +106,4 @@ def run_agent(select_action: SelectAction,
             checkpoint = _handle_act(msg, select_action, checkpoint)
         elif mtype == "game_over":
             _handle_game_over(msg, on_game_over, checkpoint)
-            return
+            checkpoint = None

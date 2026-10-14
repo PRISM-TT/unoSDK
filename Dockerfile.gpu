@@ -2,7 +2,7 @@ FROM python:3.11-slim
 WORKDIR /app
 LABEL org.triad-uno.protocol="1.0" org.triad-uno.runtime="2" org.triad-uno.sdk="uno-sdk-2" \
       org.triad-uno.cpu="0.5" org.triad-uno.ram-bytes="1073741824" \
-      org.triad-uno.scratch-bytes="134217728" org.triad-uno.pids="64" \
+      org.triad-uno.scratch-bytes="1073741824" org.triad-uno.pids="128" \
       org.triad-uno.gpu="true" org.triad-uno.gpu-bytes="536870912"
 COPY examples/ml_fixture/requirements.cu124.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt

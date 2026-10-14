@@ -1,4 +1,4 @@
-> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines current configurable setup and scoring. Older source-upload instructions below are historical.
+> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines the four-player setup and scoring. Older source-upload instructions below are historical.
 
 # Rules and evaluation: Triad UNO v1, placements, scoring, fallbacks
 
@@ -45,9 +45,9 @@ penalty is applied **before** recording the finish, and a finishing Wild /
 Wild Draw Four still sets the active colour. When three seats have finished,
 the last one is automatically fourth, so `placements` has length 4.
 
-Unfinished games (turn limit) are four-way draws. For scoring, **every**
-turn-limit outcome counts as a draw regardless of any recorded placement
-prefix.
+At the turn limit, confirmed finishers retain their placements. Unfinished
+players tie across the remaining positions and split those position rewards
+equally. A game with no confirmed finishers is a four-way draw.
 
 ## Draw scoring and standings
 
@@ -59,12 +59,17 @@ Each game awards placement points:
 | 2nd | 3 |
 | 3rd | 2 |
 | 4th | 1 |
-| Turn-limit draw | 2.75 each |
+| Pure four-way turn-limit draw | 2.75 each |
 
-Your score is mean points over your scheduled games. Standings are computed
-from the frozen schedule with equal seat exposure per team; published
-uncertainty is measured over four-game seat-rotation blocks. Ties share
-placement. Practice games never count.
+Track standings use aggregate placement points over scheduled games (the fixed
+schedule gives every team the same game count). Published uncertainty is
+measured over four-game seat-rotation blocks. For equal track scores, compare
+victories against the immediately higher-ranked team. A tie for first instead
+compares victories against teams in the next lower score tier (rank 3 when
+exactly two teams tie for first). A victory means earning more
+placement points than that opponent in a scheduled game they both played. If
+still tied, compare first-place finishes, then team names alphabetically. This
+produces unique final ranks. Practice games never count.
 
 ## Fallback behavior
 

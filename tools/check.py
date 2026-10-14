@@ -308,7 +308,7 @@ class Session:
         try:
             return self.proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired as exc:
-            raise CheckFailure("agent did not exit after game_over") from exc
+            raise CheckFailure("agent did not exit after stdin closed") from exc
 
 
 @contextlib.contextmanager
@@ -412,12 +412,20 @@ class SmokeCheck:
         return f"respawned agent answers from checkpoint alone ({aid})"
 
     def check_game_over(self) -> str:
-        """Verify game_over is acknowledged and the process exits."""
+        """Verify game_over is acknowledged and the same process accepts a new game."""
         request = self.fx["game_over"]
         self.session.send(request)
         self.session.expect("done", request["request_id"])
+        next_init = dict(self.fx["initialize"], game_id="next-game", request_id="next-init")
+        self.session.send(next_init)
+        self.session.expect("ready", "next-init")
+        next_act = dict(self.fx["turn"], game_id="next-game", request_id="next-act", agent_state=None)
+        self.session.send(next_act)
+        self.session.expect("action", "next-act")
+        if self.session.proc.stdin is not None:
+            self.session.proc.stdin.close()
         self.session.wait_exit()
-        return "done acknowledged; process exited"
+        return "done acknowledged; next game served by same process; exits on EOF"
 
     def check_stdout_discipline(self) -> str:
         """Verify every stdout line is a well-formed protocol message."""

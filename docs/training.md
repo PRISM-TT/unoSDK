@@ -41,14 +41,14 @@ same observation dict the protocol delivers. Invalid outputs fall back to
 | `RandomAgent(seed)` | Uniform over legal actions (seeded per instance). |
 | `HeuristicAgent(seed)` | Plays first non-wild in canonical order, presses playable draws, saves wilds. |
 
-Mix them in `run_game` or `python -m triad_uno.simulator` for
+Mix them in `run_game` or `uv run --locked python -m triad_uno.simulator` for
 diverse self-play. Independent per-instance RNG keeps bots uncorrelated.
 
 ## Protocol agents in training
 
 ```sh
-python3 tools/local_match.py --games 3
-python3 tools/local_match.py --restart-test --games 3
+uv run --locked python tools/local_match.py --games 3
+uv run --locked python tools/local_match.py --restart-test --games 3
 ```
 
 Reports include placements, latency, fallbacks and restarts. Use the in-process

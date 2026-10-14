@@ -72,6 +72,31 @@ class TsAgentTest(unittest.TestCase):
         self.assertEqual(failures, [], f"smoke failures: {failures}")
         self.assertGreaterEqual(len(results), 8)
 
+    def test_initialization_requires_four_players(self) -> None:
+        """All four seats work; other table sizes and invalid configs fail."""
+        assert NODE is not None
+        base = {"type": "initialize", "protocol_version": "1.0", "request_id": "r",
+                "game_id": "g", "seat": 0, "config": {"players": 4}}
+        cases = [(dict(base, seat=seat), None) for seat in range(4)]
+        cases += [(dict(base, config={"players": players}), "invalid players")
+                  for players in (2, 3, 5, 8, 10, True, "4", None)]
+        cases += [(dict(base, seat=seat), "invalid seat") for seat in (-1, 4, True, 1.5)]
+        cases += [(dict(base, config=config), "invalid config") for config in (None, [], 4)]
+        cases.append((dict(base, config={}), None))
+        script = (
+            "const {validateOrganizerMessage} = await import(process.argv[1]);\n"
+            "const {readFileSync} = await import('node:fs');\n"
+            "const cases = JSON.parse(readFileSync(0, 'utf8'));\n"
+            "console.log(JSON.stringify(cases.map(validateOrganizerMessage)));\n"
+        )
+        proc = subprocess.run(
+            [NODE, "--input-type=module", "--eval", script,
+             str(TS_AGENT.with_name("protocol.ts"))],
+            input=json.dumps([msg for msg, _ in cases]), capture_output=True,
+            text=True, timeout=30, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(json.loads(proc.stdout), [error for _, error in cases])
+
     def test_starts_through_symlinked_path(self) -> None:
         """Agent must start when argv[1] contains symlinks."""
         assert NODE is not None
