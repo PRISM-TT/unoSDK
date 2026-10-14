@@ -21,7 +21,8 @@ alternative lives under `templates/typescript/`.
 - `tests/` — run with `uv run --locked pytest`
 
 Read the [rulebook](docs/rulebook.md), then start with `docs/quickstart.md`.
-Submit your repository URL plus the full commit SHA (see `docs/submission.md`).
+Submit a Linux/amd64 Docker image by immutable `repository@sha256` reference
+(see [submission instructions](docs/submission.md)).
 
 GPU agents have a 1 GiB per-agent VRAM admission allowance. See the submission
 guide for the current enforcement limitation and model sizing guidance.

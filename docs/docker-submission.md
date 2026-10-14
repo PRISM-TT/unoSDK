@@ -20,13 +20,17 @@ Docker where supported and by shared host admission; GPU bytes are accounting,
 not a hard CUDA memory cap. The prescribed UID is enforced again at launch.
 
 `Dockerfile.cpu`: standard-library algorithm. `Dockerfile.ml-cpu`: packaged
-untrained Torch policy running on CPU. `Dockerfile.gpu`: same UNO-compatible
-fixture requiring CUDA. The GPU example requests 0.5 CPU, 1 GiB RAM, 1 GiB scratch, 128 PIDs
-and 512 MiB GPU reservation. Requirements files pin Torch 2.6.0
-to the CPU/cu124 wheel channel; resolve complete transitive hash locks and pin
-your build base before a release. For air-gapped builds pre-download wheels and
-base images, install with `--no-index --find-links`, and use `--pull=never`.
-Do not claim an offline build works before testing the complete wheel set.
+untrained Torch policy running on CPU. `Dockerfile.gpu`: the same UNO-compatible
+fixture requiring CUDA. The GPU example requests 0.5 CPU, 1 GiB RAM, 1 GiB scratch,
+128 PIDs and 512 MiB GPU reservation. The CPU and CUDA fixtures pin Torch
+2.6.0+cpu and 2.6.0+cu124 in separate `pyproject.toml`/`uv.lock` pairs under
+`examples/ml_fixture/cpu/` and `examples/ml_fixture/cu124/`. Each Dockerfile
+copies uv 0.11.28 from its published image, syncs the matching lock with
+`--locked`, and carries only that environment into the final image. Pin your
+Python and uv base images before a release. For air-gapped builds, stage the
+complete artifact cache and base images first, then test the exact build with
+uv's offline mode; do not claim an offline build works until the complete
+transitive set is available.
 
 Use strict newline-delimited UNO SDK JSON on stdin/stdout, never Bluff actions.
 Reply to initialize with ready, act with a supplied legal `action_id`, and

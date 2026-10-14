@@ -1,4 +1,4 @@
-> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight; [organizer RUNNING.md](../../UNO/RUNNING.md) defines the four-player setup and scoring. Older source-upload instructions below are historical.
+> Event runtime 2: follow [docker-submission.md](docker-submission.md) for mandatory image labels, UID, limits and preflight. The participant submission is a Linux/amd64 image identified by its immutable digest.
 
 # Quickstart: from fork to a submitted UNO agent
 
@@ -8,6 +8,8 @@ answers each decision in ≤ 5 s. Python is the default path; TypeScript is
 covered in `typescript.md`.
 
 ## 1. Fork and run the default agent
+
+Install uv 0.11.28 first.
 
 ```sh
 git clone <your-fork-url> uno-agent && cd uno-agent
@@ -65,7 +67,7 @@ kills your process mid-game to prove your restart path works.
 ## 4. Build
 
 ```sh
-docker build -t uno-agent:dev .
+docker build --platform linux/amd64 -t uno-agent:dev .
 echo '{"type":"initialize","protocol_version":"1.0","request_id":"r0","game_id":"g","seat":0,"ruleset":"triad-uno-v1","config":{"max_turns":1000}}' \
   | docker run -i --rm uno-agent:dev
 ```
@@ -83,19 +85,21 @@ so wheelhouse creation must fetch and verify the target-platform artifact URLs
 and hashes recorded by `uv.lock` before the image build. Preload and digest-pin
 both the Python base image and the uv image when building offline.
 
-## 5. Prepare a commit
+## 5. Freeze and publish your image
+
+Review and commit your source, dependency lock, weights and provenance. Build
+from that exact revision. Publish the tested image to the organizer-announced
+registry:
 
 ```sh
-uv run --locked python tools/check.py --agent python # green
-git add -A && git status                 # review exactly what ships
-git commit -m "My UNO agent"
-git push origin main
-git rev-parse HEAD                       # full SHA: this is what you submit
+docker tag uno-agent:dev YOUR_REGISTRY/YOUR_TEAM:submission
+docker push YOUR_REGISTRY/YOUR_TEAM:submission
+docker image inspect YOUR_REGISTRY/YOUR_TEAM:submission --format '{{json .RepoDigests}}'
 ```
 
-Submit your **repository URL plus the full commit SHA** (see
-`submission.md`). Organizers check out that exact revision, so push before
-you submit and never rewrite the submitted commit.
+Submit the immutable `registry/repository@sha256:<64 hex>` reference, as described
+in [submission.md](submission.md). Tags alone are not accepted. Keep the source
+repository URL and exact commit SHA in your provenance record.
 
 Check storage with `uv run --locked python tools/check_submission_size.py --image uno-agent:dev`.
 See [resource limits](resource-limits.md) before adding ML dependencies.
