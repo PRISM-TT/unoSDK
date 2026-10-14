@@ -43,6 +43,15 @@ Reply to initialize with ready, act with a supplied legal `action_id`, and
 game_over with done. Echo the exact request ID. stdout is protocol-only;
 diagnostics go to stderr. Bounds: 4 MiB line, 1 MiB checkpoint, 10 MiB stderr
 per attempt, default 64 MiB stdout per attempt. Floods are participant faults.
+
+After replying `done`, keep the process alive and wait for the next
+`initialize`; the organizer may reuse the container. Both SDK adapters already
+support this. Reset game-specific state on every initialization while retaining
+static model weights and imported libraries if useful. Do not call `sys.exit()`
+or `process.exit()` in a game-over hook. Images that exit after `done` still work,
+but lose the warm-reuse benefit. Fresh launches and mid-game restarts remain
+supported. See [the lifecycle reference](protocol.md#lifecycle).
+
 The published UNO configuration always has four players and one deck. It also
 contains initial_hand_size, max_turns and position_points. Use hand_sizes to read
 the observation shape; do not accept a configurable table size. Own cards use local

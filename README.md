@@ -27,6 +27,11 @@ Submit a Linux/amd64 Docker image by immutable `repository@sha256` reference
 GPU agents have a 1 GiB per-agent VRAM admission allowance. See the submission
 guide for the current enforcement limitation and model sizing guidance.
 
+The organizer may reuse a healthy container between games. The Python and
+TypeScript adapters keep waiting after `done`; custom initialization hooks must
+reset game-specific state for each new `initialize`. Keeping static weights and
+libraries loaded avoids repeated model startup. See [the lifecycle reference](docs/protocol.md#lifecycle).
+
 ## Bundled local evaluator
 
 Run `uv run --locked python tools/local_match.py --games 3` for protocol self-play without

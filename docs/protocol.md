@@ -10,10 +10,24 @@ message, stdout carries protocol messages only, diagnostics go to stderr.
 
 ## Lifecycle
 
-1. The organizer spawns one process per seat per game.
-2. `initialize` → you load weights and reply `ready` (≤ 60 s startup).
+1. The organizer starts an agent process, or reuses a healthy process from a previous game.
+2. `initialize` → reset game-specific state, load or reuse your model, and reply `ready` (≤ 60 s startup).
 3. `act` → you reply `action` (≤ 5 s per decision, organizer clock).
-4. `game_over` → you reply `done`; the container is destroyed.
+4. `game_over` → reply `done` and keep waiting for another `initialize`.
+
+The Python adapter and TypeScript template already stay alive until stdin closes.
+Each `initialize` starts a new game and may assign a different seat. Reset any
+game-specific globals or caches in your initialization hook; the Python adapter
+clears its checkpoint after `game_over`. Static model weights and imported
+libraries can remain loaded between games, avoiding repeated PyTorch/CUDA
+initialization. Do not exit from your `game_over` hook if you want this speedup.
+
+Container reuse is an organizer optimization, not a guarantee. Agents must also
+work when started fresh or restarted mid-game. Existing images that exit after
+`done` remain supported: the evaluator can restart their original entrypoint in
+the same container, but Python/PyTorch/CUDA state must be initialized again. The
+organizer removes retained containers at event shutdown or when they cannot be
+reused.
 
 ```json
 {"type": "initialize", "protocol_version": "1.0", "request_id": "g-d0", "game_id": "g", "seat": 0, "ruleset": "triad-uno-v1", "config": {"max_turns": 1000}}
